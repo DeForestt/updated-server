@@ -3,5 +3,6 @@
 **/.cache
 **/tmp
 **/node_modules
+.env
 sandbox-image.tar
 Dockerfile.sandbox

@@ -113,4 +113,4 @@ ensure_sandbox_image_async() {
 start_dockerd
 cd /project
 ensure_sandbox_image_async
-exec sudo -E ./bin/a.out "$@"
+exec ./bin/a.out "$@" </dev/null

@@ -13,10 +13,11 @@ const sandbox = (() => {
   const samples = {
     hello: `.needs <std>
 // Basic hello world that proves the plumbing works.
-import {print} from "String" under str;
+import {print} from "uni_string" under uni;
+import uni_string from "uni_string";
 
 fn main() -> int {
-    str.print("Hello from the sandbox!");
+    uni.print("Hello from the sandbox!");
     return 0;
 };`,
     dice: `.needs <std>

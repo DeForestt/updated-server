@@ -12,10 +12,12 @@ import Random from "math";
 import {worker} from "concurrency" under async;
 
 mutable any sandboxImagePrep = NULL;
+mutable int sandboxCounter = 0;
 
 fn nextSandboxRoot() -> string {
+	sandboxCounter = sandboxCounter + 1;
 	let rand = Random();
-	return `./tmp/aflat-sandbox/run-{rand.nextInt(1000) + 1}{rand.nextInt(1000) + 1}`;
+	return `./tmp/aflat-sandbox/run-{sandboxCounter}-{rand.nextInt(1000000) + 1}-{rand.nextInt(1000000) + 1}`;
 };
 
 fn ensureDirectory(const string path) -> bool {
@@ -32,17 +34,34 @@ fn imageStatusPath() -> string {
 	return new string("./tmp/aflat-sandbox-image.status");
 };
 
-fn writeTextFile(const string path, const string body) -> bool {
+fn writeTextFileResult(const string path, const string body) -> bool! {
 	match fs.createFile(path.cstr()) {
 		Ok(file) => {
 			file.write(body.cstr());
 			file.close();
+			return res.accept(true);
+		},
+		Err(err) => {
+			return res.reject::<bool>(err);
+		}
+	};
+};
+
+fn writeTextFile(const string path, const string body) -> bool {
+	match writeTextFileResult(path, body) {
+		Ok(_) => {
 			return true;
 		},
 		Err(_) => {
 			return false;
 		}
 	};
+};
+
+fn logPathState(const string path) {
+	const string command = `ls -ld . ./tmp ./tmp/aflat-sandbox {path} 2>&1`;
+	log.error(`Path state command: {command}`);
+	sys.system(command.cstr());
 };
 
 fn readFileContents(const string path) -> string! {
@@ -75,6 +94,26 @@ fn resolveDockerImage() -> string {
 		return image;
 	};
 	return new string("deforestt/aflat-sandbox:latest");
+};
+
+fn keepFailedSandbox() -> bool {
+	const string value = env.getEnvVar("AFLAT_KEEP_FAILED_SANDBOX").or("");
+	if value.len() == 0 {
+		return false;
+	};
+	if value == "0" {
+		return false;
+	};
+	return true;
+};
+
+fn cleanupOldSandboxRuns() {
+	if keepFailedSandbox() {
+		return;
+	};
+	ensureDirectory("./tmp/aflat-sandbox");
+	const string command = "find ./tmp/aflat-sandbox -mindepth 1 -maxdepth 1 -type d -name 'run-*' -mmin +10 -print0 | xargs -0 -r rm -rf";
+	sys.system(command.cstr());
 };
 
 fn lastColonIndex(const string value) -> int {
@@ -178,6 +217,7 @@ any prepareSandboxImageInBackground(const adr __arg) : async.worker {
 
 export fn startSandboxImagePreparation() {
 	if sandboxImagePrep == NULL {
+		cleanupOldSandboxRuns();
 		writeImageStatus("preparing");
 		sandboxImagePrep = async.worker(prepareSandboxImageInBackground, NULL);
 	};
@@ -207,6 +247,13 @@ export fn sandboxImageStatus() -> string {
 		Ok(contents) => {
 			const string status = contents.trim('\n');
 			if status.len() > 0 {
+				if status == "preparing" {
+					const string image = resolveDockerImage();
+					if isSandboxImageAvailable(image) {
+						writeImageStatus("ready");
+						return new string("ready");
+					};
+				};
 				return status;
 			};
 		},
@@ -239,6 +286,7 @@ export fn runAflat(string modualMain) -> string! {
 		log.error("Failed to prepare sandbox root directory ./tmp/aflat-sandbox");
 		return res.reject::<string>(new Error("Failed to prepare sandbox root"));
 	};
+	cleanupOldSandboxRuns();
 
 	const string sandboxRoot = nextSandboxRoot();
 	const string srcDir = `{sandboxRoot}/src`;
@@ -248,6 +296,12 @@ export fn runAflat(string modualMain) -> string! {
 	const string logPath = `{sandboxRoot}/stdout.log`;
 	log.debug(`Sandbox root {sandboxRoot}`);
 	log.debug(`Source path {mainPath}`);
+
+	if !ensureDirectory(sandboxRoot) {
+		log.error(`Failed to create sandbox directory at {sandboxRoot}`);
+		cleanupSandbox(sandboxRoot);
+		return res.reject::<string>(new Error(`Failed to create sandbox directory at {sandboxRoot}`));
+	};
 
 	if !ensureDirectory(srcDir) {
 		log.error(`Failed to create sandbox source directory at {srcDir}`);
@@ -262,17 +316,27 @@ export fn runAflat(string modualMain) -> string! {
 	};
 
 	const string configBody = "[build]\nmain = main\n\n[dependencies]\n";
-	if !writeTextFile(cfgPath, configBody) {
-		log.error(`Failed writing sandbox aflat.cfg to {cfgPath}`);
-		cleanupSandbox(sandboxRoot);
-		return res.reject::<string>(new Error("Failed to create sandbox configuration"));
+	match writeTextFileResult(cfgPath, configBody) {
+		Ok(_) => {},
+		Err(err) => {
+			log.error(`Failed writing sandbox aflat.cfg to {cfgPath}: {err}`);
+			logPathState(sandboxRoot);
+			cleanupSandbox(sandboxRoot);
+			return res.reject::<string>(new Error(`Failed to create sandbox configuration: {err}`));
+		}
 	};
 
-	if !writeTextFile(mainPath, modualMain) {
-		log.error(`Failed writing sandbox source to {mainPath}`);
-		cleanupSandbox(sandboxRoot);
-		return res.reject::<string>(new Error("Failed to write sandbox source"));
+	match writeTextFileResult(mainPath, modualMain) {
+		Ok(_) => {},
+		Err(err) => {
+			log.error(`Failed writing sandbox source to {mainPath}: {err}`);
+			logPathState(srcDir);
+			cleanupSandbox(sandboxRoot);
+			return res.reject::<string>(new Error(`Failed to write sandbox source: {err}`));
+		}
 	};
+
+	const string image = resolveDockerImage();
 
 	match fs.createFile(logPath.cstr()) {
 		Ok(file) => {
@@ -285,7 +349,6 @@ export fn runAflat(string modualMain) -> string! {
 		}
 	};
 
-	const string image = resolveDockerImage();
 	log.info(`Using sandbox image {image}`);
 	if !isSandboxImageAvailable(image) {
 		cleanupSandbox(sandboxRoot);
@@ -293,7 +356,7 @@ export fn runAflat(string modualMain) -> string! {
 	};
 
 	const int sandboxTimeoutMinutes = 4;
-	const string dockerCmd = `timeout {sandboxTimeoutMinutes}m docker run --rm -v {sandboxRoot}:/workspace -w /workspace {image} -c 'aflat run -q' > {logPath} 2>&1`;
+	const string dockerCmd = `timeout {sandboxTimeoutMinutes}m docker run --rm -e AFLAT_PORTABLE_OUTPUT=1 -v {sandboxRoot}:/workspace -w /workspace {image} -c 'aflat run -q' > {logPath} 2>&1`;
 	log.debug(`Executing sandbox command: {dockerCmd}`);
 	const int status = sys.system(dockerCmd.cstr());
 	log.debug(`Sandbox process exited with status {status}`);
@@ -310,19 +373,19 @@ export fn runAflat(string modualMain) -> string! {
 		}
 	};
 
-	cleanupSandbox(sandboxRoot);
-	log.debug(`Cleaned up sandbox directory {sandboxRoot}`);
-
 	if status == 124 {
 		log.error(`Sandbox run exceeded {sandboxTimeoutMinutes} minute timeout`);
+		if keepFailedSandbox() {
+			log.error(`Preserving failed sandbox directory {sandboxRoot}`);
+		} else {
+			cleanupSandbox(sandboxRoot);
+			log.debug(`Cleaned up sandbox directory {sandboxRoot}`);
+		};
 		return res.reject::<string>(new Error(`Sandbox run exceeded {sandboxTimeoutMinutes} minute timeout\n{runOutput}`));
 	};
 
-	if status != 0 {
-		log.error(`Sandbox run failed with exit code {status}`);
-		return res.reject::<string>(new Error(`Sandbox run failed with exit code {status}\n{runOutput}`));
-	};
-
+	cleanupSandbox(sandboxRoot);
+	log.debug(`Cleaned up sandbox directory {sandboxRoot}`);
 	log.info("Sandbox run completed successfully");
 	return res.accept(runOutput);
 };
