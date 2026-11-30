@@ -387,3 +387,22 @@ async fn main() -> int {
   resetSample();
   pollReadiness();
 })();
+
+(() => {
+  const toggle = document.getElementById("theme-toggle");
+  if (!toggle) return;
+  const sync = () => {
+    const dark = document.documentElement.getAttribute("data-theme") === "dark";
+    toggle.textContent = dark ? "☀" : "☾";
+    toggle.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+  };
+  toggle.addEventListener("click", () => {
+    const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    try {
+      localStorage.setItem("aflat-theme", next);
+    } catch (e) {}
+    sync();
+  });
+  sync();
+})();

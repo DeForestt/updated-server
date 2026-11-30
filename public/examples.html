@@ -3,18 +3,28 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AFlat Examples - updated-server</title>
+    <meta name="description" content="Complete, runnable AFlat programs — copy any of them into the sandbox and press Run." />
+    <script>
+      (function () {
+        var saved = null;
+        try { saved = localStorage.getItem("aflat-theme"); } catch (e) {}
+        var theme = saved || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+      })();
+    </script>
+    <title>AFlat Examples</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
     <div class="page tutorial">
       <nav class="top-nav">
-        <div class="nav-brand">updated-server</div>
+        <a class="nav-brand" href="/"><span class="brand-note">A♭</span>AFlat</a>
         <div class="nav-links">
           <a class="nav-link" href="/">Home</a>
           <a class="nav-link" href="/tutorial">Tutorial</a>
           <a class="nav-link active" href="/examples">Examples</a>
           <a class="nav-link" href="/sandbox">Sandbox</a>
+          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark mode">☾</button>
         </div>
       </nav>
       <header class="hero">
@@ -26,8 +36,8 @@
             sandbox exactly as written, press Run, and it builds and executes.
           </p>
           <p class="powered">
-            Served live from updated-server with AFlat's Web/Content helper, so tweaks show up as soon
-            as you save.
+            Served by the same AFlat program that runs the sandbox — what you read here is
+            exactly what runs there.
           </p>
         </div>
       </header>
@@ -270,7 +280,7 @@ async fn main() -&gt; int {
       </section>
 
       <footer>
-        updated-server - AFlat example suite running on the same server that serves this page
+        AFlat · Example gallery — served by the same AFlat program as the sandbox
       </footer>
     </div>
     <script defer src="/index.js"></script>
