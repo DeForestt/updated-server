@@ -1,4 +1,5 @@
 .needs <std>
+.needs <server>
 import {print} from "String" under str;
 import string from "String";
 import uni_string from "uni_string";
@@ -67,31 +68,35 @@ class AflatServer signs Server {
 
 	fn assetScript() : GET("/index.js") {
 		IndexJS script = new IndexJS();
-		let resp = new HTTPResponse(script.render(), "200", "OK");
+		let rendered = script.render();
+		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
 		resp.addHeader("Content-Type", "application/javascript");
-		return res.accept(resp);
+		return res.accept($resp);
 	};
 
 	fn assetStyles() : GET("/styles.css") {
 		Styles styles = new Styles();
-		let resp = new HTTPResponse(styles.render(), "200", "OK");
+		let rendered = styles.render();
+		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
 		resp.addHeader("Content-Type", "text/css");
-		return res.accept(resp);
+		return res.accept($resp);
 	};
 
 	fn sandboxScript() : GET("/sandbox.js") {
 		SandboxJS script = new SandboxJS();
-		let resp = new HTTPResponse(script.render(), "200", "OK");
+		let rendered = script.render();
+		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
 		resp.addHeader("Content-Type", "application/javascript");
-		return res.accept(resp);
+		return res.accept($resp);
 	};
 
 	fn sandboxPage() : GET("/sandbox") {
 		SandboxPage page = new SandboxPage();
 		page.imageTag = sandbox.sandboxImageName();
-		let resp = new HTTPResponse(page.render(), "200", "OK");
+		let rendered = page.render();
+		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
 		resp.addHeader("Content-Type", "text/html");
-		return res.accept(resp);
+		return res.accept($resp);
 	};
 
 	fn sandboxReady() : GET("/sandbox/ready") {
@@ -111,7 +116,7 @@ class AflatServer signs Server {
 		body = body + "\"}";
 		let resp = new HTTPResponse(body.cstr(), "200", "OK");
 		resp.addHeader("Content-Type", "application/json; charset=utf-8");
-		return res.accept(resp);
+		return res.accept($resp);
 	};
 
 	fn runSandbox(HTTPMessage req) -> HTTPResponse! : POST("/sandbox/run") {
@@ -120,7 +125,7 @@ class AflatServer signs Server {
 			const string failure = `Sandbox image {image} is still preparing. Try again shortly.`;
 			let pending = new HTTPResponse(failure.cstr(), "503", "Service Unavailable");
 			pending.addHeader("Content-Type", "text/plain; charset=utf-8");
-			return res.accept(pending);
+			return res.accept($pending);
 		};
 
 		let obj = match parser.parse(req.body) {
@@ -129,7 +134,7 @@ class AflatServer signs Server {
 				log.warning(`Got bad json: \n{e}\n`);
 				let bad = new HTTPResponse("Recieved malformed json\n", "400", "Bad Request");
 				bad.addHeader("Content-Type", "text/plain; charset=utf-8");
-				return res.accept(bad);
+				return res.accept($bad);
 			}
 		};
 
@@ -140,20 +145,23 @@ class AflatServer signs Server {
 				const string errorBody = new string("Recieved malformed json\n");
 				let bad = new HTTPResponse(errorBody.cstr(), "400", "Bad Request");
 				bad.addHeader("Content-Type", "text/plain; charset=utf-8");
-				return res.accept(bad);
+				return res.accept($bad);
 			}
 		};
 
-		string body = body!;
-		
-		if body.len() == 0 {
+		mutable string srcText = new string("");
+		match body {
+			Ok(val) => { srcText = new string(val); },
+			Err(&&e) => return res.reject::<HTTPResponse>($e),
+		};
+		if srcText.len() == 0 {
 			const string errorBody = new string("AFlat source is required\n");
 			let bad = new HTTPResponse(errorBody.cstr(), "400", "Bad Request");
 			bad.addHeader("Content-Type", "text/plain; charset=utf-8");
-			return res.accept(bad);
+			return res.accept($bad);
 		};
 
-		let resp = match sandbox.runAflat(body) {
+		let resp = match sandbox.runAflat(srcText) {
 			Ok(output) => {
 				let o = output.trim('\n');
 				let o = json.Object({
@@ -166,13 +174,13 @@ class AflatServer signs Server {
 				const string failure = `Sandbox run failed: {err}`;
 				let bad = new HTTPResponse(failure.cstr(), "400", "Bad Request");
 				bad.addHeader("Content-Type", "text/plain; charset=utf-8");
-				return res.accept(bad);
+				return res.accept($bad);
 			}
 		};
 
 		let v = new HTTPResponse(resp.cstr(), "200", "Ok");
 		v.addHeader("Content-Type", "application/json; charset=utf-8");
-		return res.accept(v);
+		return res.accept($v);
 	};
 
 
@@ -181,44 +189,53 @@ class AflatServer signs Server {
 			const string body = new string("Step not found");
 			let resp = new HTTPResponse(body.cstr(), "404", "Not Found");
 			resp.addHeader("Content-Type", "text/plain");
-			return res.accept(resp);
+			return res.accept($resp);
 		};
-		const option::<string> maybePath = my.stepPath(stepId.or(``));
+		mutable string step = ``;
+		match stepId {
+			Some(s) => { step = s; },
+			None => {}
+		};
+		const option::<string> maybePath = my.stepPath(step);
 		match maybePath {
 			Some(path) => {
 				TutorialStep snippet = new TutorialStep(path);
-				let resp = new HTTPResponse(snippet.render(), "200", "OK");
+				let rendered = snippet.render();
+				let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
 				resp.addHeader("Content-Type", "text/html");
-				return res.accept(resp);
+				return res.accept($resp);
 			},
 			None => {
 				const string body = new string("Step not found");
 				let resp = new HTTPResponse(body.cstr(), "404", "Not Found");
 				resp.addHeader("Content-Type", "text/plain");
-				return res.accept(resp);
+				return res.accept($resp);
 			}
 		};
 	};
 
 	fn tutorial() : GET("/tutorial") {
 		Tutorial page = new Tutorial();
-		let resp = new HTTPResponse(page.render(), "200", "OK");
+		let rendered = page.render();
+		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
 		resp.addHeader("Content-Type", "text/html");
-		return res.accept(resp);
+		return res.accept($resp);
 	};
 
 	fn examples() : GET("/examples") {
 		Examples page = new Examples();
-		let resp = new HTTPResponse(page.render(), "200", "OK");
+		let rendered = page.render();
+		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
 		resp.addHeader("Content-Type", "text/html");
-		return res.accept(resp);
+		return res.accept($resp);
 	};
 
 	fn index() : GET("/") {
 		Index home = new Index();
-		let resp = new HTTPResponse(home.render(), "200", "OK");
+		let rendered = home.render();
+		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
 		resp.addHeader("Content-Type", "text/html");
-		return res.accept(resp);
+		return res.accept($resp);
 	};
 
 	fn stepPath(const string step) -> option::<string> {
@@ -249,8 +266,8 @@ class AflatServer signs Server {
 
 
 fn main() {
-	sandbox.startSandboxImagePreparation();
 	let server = AflatServer();
+	sandbox.startSandboxImagePreparation();
 	server.listen();
 	return 0;
 };
