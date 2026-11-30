@@ -233,23 +233,33 @@ fn main() -&gt; int {
           </article>
           <article class="example-card">
             <h3>Async tasks</h3>
-            <p>Spawn two tasks, let the native scheduler run them, and await both results.</p>
+            <p>Spawn two tasks that yield between chunks of work, and watch the scheduler interleave them.</p>
             <pre><code>.needs &lt;std&gt;
-// Spawn two tasks, let the native scheduler run them, and
-// await both results in an async main.
+// Spawn two tasks; each yields between chunks, so the
+// scheduler interleaves them -- watch the output alternate.
 import {print} from &quot;String&quot; under str;
 
-async fn sumRange(int from, int to) -&gt; int {
+async fn sumRange(const string label, int from, int to) -&gt; int {
     mutable int total = 0;
-    for mutable int n = from; n &lt;= to; n = n + 1 {
-        total = total + n;
+    mutable int chunkStart = from;
+    while chunkStart &lt;= to {
+        mutable int chunkEnd = chunkStart + 19;
+        if chunkEnd &gt; to {
+            chunkEnd = to;
+        };
+        for mutable int n = chunkStart; n &lt;= chunkEnd; n = n + 1 {
+            total = total + n;
+        };
+        str.print(`{label}: through {chunkEnd}\n`);
+        yield;
+        chunkStart = chunkEnd + 1;
     };
     return total;
 };
 
 async fn main() -&gt; int {
-    const let first = spawn sumRange(1, 50);
-    const let second = spawn sumRange(51, 100);
+    const let first = spawn sumRange(&quot;A&quot;, 1, 50);
+    const let second = spawn sumRange(&quot;B&quot;, 51, 100);
     const int a = await first;
     const int b = await second;
     str.print(`sum 1..100 = {a + b}\n`);
