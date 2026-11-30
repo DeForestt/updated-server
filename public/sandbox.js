@@ -178,21 +178,31 @@ fn main() -> int {
     return 0;
 };`,
     async: `.needs <std>
-// Spawn two tasks, let the native scheduler run them, and
-// await both results in an async main.
-import {print} from "String" under str;
+// Spawn two tasks; each yields between chunks, so the
+// scheduler interleaves them -- watch the output alternate.
+import {print} from \"String\" under str;
 
-async fn sumRange(int from, int to) -> int {
+async fn sumRange(const string label, int from, int to) -> int {
     mutable int total = 0;
-    for mutable int n = from; n <= to; n = n + 1 {
-        total = total + n;
+    mutable int chunkStart = from;
+    while chunkStart <= to {
+        mutable int chunkEnd = chunkStart + 19;
+        if chunkEnd > to {
+            chunkEnd = to;
+        };
+        for mutable int n = chunkStart; n <= chunkEnd; n = n + 1 {
+            total = total + n;
+        };
+        str.print(\`{label}: through {chunkEnd}\\n\`);
+        yield;
+        chunkStart = chunkEnd + 1;
     };
     return total;
 };
 
 async fn main() -> int {
-    const let first = spawn sumRange(1, 50);
-    const let second = spawn sumRange(51, 100);
+    const let first = spawn sumRange(\"A\", 1, 50);
+    const let second = spawn sumRange(\"B\", 51, 100);
     const int a = await first;
     const int b = await second;
     str.print(\`sum 1..100 = {a + b}\\n\`);
