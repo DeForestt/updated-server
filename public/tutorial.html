@@ -3,18 +3,28 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AFlat Tutorial - updated-server</title>
+    <meta name="description" content="First Steps with AFlat: install the toolchain and build a roster app while learning strings, classes, ownership, results, and templates." />
+    <script>
+      (function () {
+        var saved = null;
+        try { saved = localStorage.getItem("aflat-theme"); } catch (e) {}
+        var theme = saved || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+      })();
+    </script>
+    <title>AFlat Tutorial — First Steps</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
     <div class="page tutorial">
       <nav class="top-nav">
-        <div class="nav-brand">updated-server</div>
+        <a class="nav-brand" href="/"><span class="brand-note">A♭</span>AFlat</a>
         <div class="nav-links">
           <a class="nav-link" href="/">Home</a>
           <a class="nav-link active" href="/tutorial">Tutorial</a>
           <a class="nav-link" href="/examples">Examples</a>
           <a class="nav-link" href="/sandbox">Sandbox</a>
+          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark mode">☾</button>
         </div>
       </nav>
       <header class="hero">
@@ -26,8 +36,8 @@
             build classes, manage ownership, and ship a roster manager.
           </p>
           <p class="powered">
-            Every section is served via the AFlat API, so updating a single step hot-reloads the
-            content without redeploying the rest of the page.
+            Each step loads on demand from the same AFlat program that serves this page — no
+            build step, no framework.
           </p>
         </div>
       </header>
@@ -67,7 +77,7 @@
       </section>
 
       <footer>
-        updated-server - AFlat tutorial served straight from the language itself
+        AFlat · First Steps tutorial — served by the AFlat standard library
       </footer>
     </div>
     <script defer src="/index.js"></script>

@@ -3,18 +3,28 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AFlat Sandbox - updated-server</title>
+    <meta name="description" content="Compile and run AFlat programs in your browser, in an isolated Docker sandbox." />
+    <script>
+      (function () {
+        var saved = null;
+        try { saved = localStorage.getItem("aflat-theme"); } catch (e) {}
+        var theme = saved || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+      })();
+    </script>
+    <title>AFlat Sandbox</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
     <div class="page sandbox-page">
       <nav class="top-nav">
-        <div class="nav-brand">updated-server</div>
+        <a class="nav-brand" href="/"><span class="brand-note">A♭</span>AFlat</a>
         <div class="nav-links">
           <a class="nav-link" href="/">Home</a>
           <a class="nav-link" href="/tutorial">Tutorial</a>
           <a class="nav-link" href="/examples">Examples</a>
           <a class="nav-link active" href="/sandbox">Sandbox</a>
+          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark mode">☾</button>
         </div>
       </nav>
       <header class="hero">
@@ -26,8 +36,8 @@
             isolated Docker sandbox that builds and executes it with the AFlat toolchain.
           </p>
           <p class="powered">
-            The sandbox uses the same Dockerfile.sandbox image that ships in this repo, so whatever
-            works here will work locally too.
+            Runs use the published AFlat sandbox image — the same toolchain the tutorial and
+            examples are built against.
             <span class="current-image">Current sandbox tag: <code>{{current_image}}</code></span>
           </p>
         </div>
@@ -41,8 +51,9 @@
         <div class="sandbox-intro">
           <h2>Editor</h2>
           <p>
-            The snippet must include its own `.needs` declarations and a `main` function. We mount it
-            as <code>src/main.af</code>, call <code>aflat build</code>, and stream STDOUT below.
+            Your snippet must include its own `.needs` declarations and a `main` function. It is
+            mounted as <code>src/main.af</code> in a fresh Docker container and run with the AFlat
+            toolchain; output appears below. Runs are capped at four minutes.
           </p>
         </div>
         <form class="sandbox-form" id="sandbox-form">
@@ -82,7 +93,7 @@ fn main() -&gt; int {
       </section>
 
       <footer>
-        updated-server - Sandbox requests fan out to Docker and stream real build logs
+        AFlat · Sandbox — runs in an isolated Docker container; nothing is kept
       </footer>
     </div>
     <script defer src="/sandbox.js"></script>

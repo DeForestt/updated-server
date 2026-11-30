@@ -3,78 +3,89 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>updated-server - Welcome Hub</title>
+    <meta name="description" content="AFlat is a low-level programming language with explicit ownership, sized integer types, and a standard library that serves this very site. Try it live in the sandbox." />
+    <script>
+      (function () {
+        var saved = null;
+        try { saved = localStorage.getItem("aflat-theme"); } catch (e) {}
+        var theme = saved || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+      })();
+    </script>
+    <title>AFlat — the A-flat programming language</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
     <div class="page">
       <nav class="top-nav">
-        <div class="nav-brand">updated-server</div>
+        <a class="nav-brand" href="/"><span class="brand-note">A♭</span>AFlat</a>
         <div class="nav-links">
           <a class="nav-link active" href="/">Home</a>
           <a class="nav-link" href="/tutorial">Tutorial</a>
           <a class="nav-link" href="/examples">Examples</a>
           <a class="nav-link" href="/sandbox">Sandbox</a>
+          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark mode">☾</button>
         </div>
       </nav>
       <header class="hero">
         <div class="hero-content">
-          <p class="eyebrow">AFlat Toolchain</p>
-          <h1>Welcome to the AFlat Programming Language</h1>
+          <p class="eyebrow">The AFlat programming language</p>
+          <h1>The AFlat programming language</h1>
           <p class="lead" id="welcome-line">
-            A bigger, bolder sandbox for staging AFlat experiments, creative endpoints, and HTTP
-            drills.
+            A low-level, compiled language with manual memory control, an ownership model you opt
+            into, sized integer types with honest conversions, and a standard library big enough
+            to serve this website.
           </p>
           <p class="powered">
-            This entire site is powered by the AFlat stack — rendered via Web/Content and served by
-            AflatServer.
+            And it does: every page here, the tutorial, and the code sandbox are served by a
+            program written in AFlat, on AFlat's own HTTP stack.
           </p>
           <div class="hero-actions">
-            <button class="pill" data-message="Compile everything with 'aflat build'.">Build</button>
-            <button class="pill" data-message="Boot the server locally using 'aflat run'.">Run</button>
-            <button class="pill" data-message="Guard regressions with 'aflat test'.">Test</button>
-            <a class="ghost" href="#modules">Explore modules</a>
+            <a class="pill" href="/sandbox">Run code in the sandbox</a>
+            <a class="ghost" href="/tutorial">Start the tutorial</a>
+            <a class="ghost" href="/examples">Browse examples</a>
           </div>
         </div>
         <div class="hero-meta">
           <div class="meta-card">
-            <span>Stack</span>
-            <strong>AFlat - HTTP</strong>
-            <p>Single binary server with Content-powered UI.</p>
+            <span>Language</span>
+            <strong>AFlat</strong>
+            <p>Compiled and low-level, with a growing standard library.</p>
           </div>
           <div class="meta-card">
-            <span>Entry point</span>
-            <strong>src/main.af</strong>
-            <p>AflatServer handles routing plus static assets.</p>
+            <span>Try it live</span>
+            <strong>Sandbox</strong>
+            <p>Compile and run real programs in your browser — no install.</p>
           </div>
           <div class="meta-card">
-            <span>Quickstart</span>
-            <strong>aflat run</strong>
-            <p>Launch and hit http://localhost:8000/.</p>
+            <span>This site</span>
+            <strong>Served by AFlat</strong>
+            <p>The pages, tutorial, and sandbox are all served by an AFlat program.</p>
           </div>
         </div>
       </header>
 
       <section class="panel info-grid">
         <article>
-          <h2>Why this repo</h2>
+          <h2>Why AFlat</h2>
           <p>
-            updated-server ships as a ready-to-build reference. Clone it to demo HTTP endpoints,
-            content rendering, and std library workflows without scaffolding.
+            No hidden conversions, no silent wrapping, no garbage collector. Ownership is explicit
+            — moves, loans, and local values — and the compiler tells you when a conversion
+            could lose something instead of guessing.
           </p>
         </article>
         <article>
           <h2>What's inside</h2>
           <p>
-            A curated README walk-through, minimal server wiring, and an expressive landing page you
-            can tweak or replace as you prototype.
+            A standard library with collections, HTTP, JSON, files, and a cooperative async
+            scheduler — plus a formatter, an LSP server, and a project CLI in the toolchain.
           </p>
         </article>
         <article>
-          <h2>Next moves</h2>
+          <h2>Start now</h2>
           <p>
-            Fork, create a module, and wire a new endpoint. updated-server thrives when you treat it
-            like a sketchpad.
+            Take the First Steps tutorial to build a real program, read the example gallery, then
+            break things safely in the sandbox.
           </p>
         </article>
       </section>
@@ -93,7 +104,7 @@
             >aflat build</button>
             <button class="command-button"
               data-title="aflat run"
-              data-description="Build and boot updated-server on localhost:8000."
+              data-description="Build and boot this site's server on localhost:8080."
               data-tip="Keep a terminal open so logs stream as you browse."
             >aflat run</button>
             <button class="command-button"
@@ -103,7 +114,7 @@
             >aflat test</button>
             <button class="command-button"
               data-title="aflat docs src/main.af"
-              data-description="Inspect the classes and functions inside AflatServer."
+              data-description="Inspect the classes and functions inside the server that runs this site."
               data-tip="Use docs to onboard newcomers or recall signatures quickly."
             >aflat docs src/main.af</button>
             <button class="command-button"
@@ -128,7 +139,7 @@
       <section class="panel modules" id="modules">
         <div class="panel-header">
           <h2>Std library flight plan</h2>
-          <p>Select a filter to view the relevant module clusters cited in README.md.</p>
+          <p>Filter by cluster. This is the library the sandbox — and this site — are built on.</p>
         </div>
         <div class="filter-row">
           <button class="filter-pill active" data-filter="all">All</button>
@@ -148,11 +159,11 @@
           </article>
           <article class="module-card" data-group="collections">
             <h3>Collections toolkit</h3>
-            <p>Collections, Vector, Iterator, Enumerator, Scroller, Tuple, unordered_map</p>
+            <p>Vector, deque, unordered_map, Heap, Tuple, raw_buffer</p>
           </article>
           <article class="module-card" data-group="http">
             <h3>Networking stack</h3>
-            <p>HTTP core, Endpoint helpers, HTTP/Server, Middleware, request.c</p>
+            <p>HTTP, HTTP/Server, Endpoint, Middleware, Socket</p>
           </article>
           <article class="module-card" data-group="utility">
             <h3>Data & serialization</h3>
@@ -176,30 +187,30 @@
       <section class="panel timeline">
         <div class="panel-header">
           <h2>Mission cadence</h2>
-          <p>Use this loop to keep work moving fast.</p>
+          <p>The fastest route from curiosity to running code.</p>
         </div>
         <ol>
           <li>
-            <strong>Initialize</strong>
-            <span>Run <code>aflat module</code> and make your canvas.</span>
+            <strong>Install the toolchain</strong>
+            <span>Grab AFlat from GitHub and run <code>aflat build</code> on your first project.</span>
           </li>
           <li>
-            <strong>Build & observe</strong>
-            <span>Pair <code>aflat build</code> with logs to stay aware of changes.</span>
+            <strong>Take the First Steps tutorial</strong>
+            <span>Build a roster app while learning strings, classes, and ownership.</span>
           </li>
           <li>
-            <strong>Test & review</strong>
-            <span>Lean on <code>aflat test</code> and <code>aflat docs</code> before sharing.</span>
+            <strong>Read the examples</strong>
+            <span>Complete programs for collections, error handling, results, and async tasks.</span>
           </li>
           <li>
-            <strong>Ship & iterate</strong>
-            <span>Capture new learnings on this page for the next mission.</span>
+            <strong>Break things in the sandbox</strong>
+            <span>Experiments run in an isolated Docker container — nothing to install, nothing to lose.</span>
           </li>
         </ol>
       </section>
 
       <footer>
-        updated-server - Powered by the AFlat standard library - Built bold on HTML, CSS, and JS
+        AFlat · aflat.app — this site is served by an AFlat program, written in AFlat
       </footer>
     </div>
     <script defer src="/index.js"></script>
