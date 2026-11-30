@@ -1,4 +1,5 @@
 .needs <std>
+.needs <asm>
 import string from "String";
 import {system, envVar} from "System" under sys;
 import File from "files";
@@ -41,8 +42,8 @@ fn writeTextFileResult(const string path, const string body) -> bool! {
 			file.close();
 			return res.accept(true);
 		},
-		Err(err) => {
-			return res.reject::<bool>(err);
+		Err(&&err) => {
+			return res.reject::<bool>($err);
 		}
 	};
 };
@@ -72,14 +73,14 @@ fn readFileContents(const string path) -> string! {
 					file.close();
 	;				return res.accept(contents);
 				},
-				Err(err) => {
+				Err(&&err) => {
 					file.close();
-					return res.reject::<string>(err);
+					return res.reject::<string>($err);
 				}
 			};
 		},
-		Err(err) => {
-			return res.reject::<string>(err);
+		Err(&&err) => {
+			return res.reject::<string>($err);
 		}
 	};
 };
@@ -91,7 +92,7 @@ fn resolveDockerImage() -> string {
 	};
 	let image = env.getEnvVar("AFLAT_SANDBOX_IMAGE").or("");
 	if image.len() > 0 {
-		return image;
+		return image.copy();
 	};
 	return new string("deforestt/aflat-sandbox:latest");
 };
@@ -200,7 +201,7 @@ fn ensureSandboxImage(const string image) -> bool {
 		return false;
 };
 
-any prepareSandboxImageInBackground(const adr __arg) : async.worker {
+any prepareSandboxImageInBackground(const adr __arg) : async.worker::<adr> {
 	const string image = resolveDockerImage();
 	const string tag = imageTag(image);
 	log.info(`Preparing sandbox image tag {tag} in background`);
@@ -219,7 +220,7 @@ export fn startSandboxImagePreparation() {
 	if sandboxImagePrep == NULL {
 		cleanupOldSandboxRuns();
 		writeImageStatus("preparing");
-		sandboxImagePrep = async.worker(prepareSandboxImageInBackground, NULL);
+		sandboxImagePrep = prepareSandboxImageInBackground(NULL);
 	};
 };
 
@@ -228,7 +229,8 @@ export fn isSandboxImageReady() -> bool {
 	if !isSandboxImageAvailable(image) {
 		return false;
 	};
-	match readFileContents(imageStatusPath()) {
+	const string statusPath = imageStatusPath();
+	match readFileContents(statusPath) {
 		Ok(contents) => {
 			return contents.trim('\n') == "ready";
 		},
@@ -243,7 +245,8 @@ export fn sandboxImageName() -> string {
 };
 
 export fn sandboxImageStatus() -> string {
-	match readFileContents(imageStatusPath()) {
+	const string statusPath = imageStatusPath();
+	match readFileContents(statusPath) {
 		Ok(contents) => {
 			const string status = contents.trim('\n');
 			if status.len() > 0 {
@@ -254,7 +257,7 @@ export fn sandboxImageStatus() -> string {
 						return new string("ready");
 					};
 				};
-				return status;
+				return status.copy();
 			};
 		},
 		Err(_) => {}
@@ -366,10 +369,10 @@ export fn runAflat(string modualMain) -> string! {
 		Ok(contents) => {
 			runOutput = contents;
 		},
-		Err(err) => {
+		Err(&&err) => {
 			log.error(`Failed to read sandbox log output from {logPath}: {err}`);
 			cleanupSandbox(sandboxRoot);
-			return res.reject::<string>(err);
+			return res.reject::<string>($err);
 		}
 	};
 
