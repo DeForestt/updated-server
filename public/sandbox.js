@@ -12,139 +12,190 @@ const sandbox = (() => {
 
   const samples = {
     hello: `.needs <std>
-// Basic hello world that proves the plumbing works.
 import {print} from "uni_string" under uni;
 import uni_string from "uni_string";
 
 fn main() -> int {
-    uni.print("Hello from the sandbox!");
+    uni.print("Hello from the sandbox!\\n");
     return 0;
 };`,
     dice: `.needs <std>
-// Use the math Random helper to roll a six-sided die.
+// Roll a six-sided die with the math Random helper.
 import Random from "math";
 import {print} from "String" under str;
 
 fn main() -> int {
-    Random rng = new Random();
+    let rng = new Random();
     const int roll = rng.nextInt(6) + 1;
-    str.print(\`You rolled a {roll}!\`);
+    str.print(\`You rolled a {roll}!\\n\`);
     return 0;
 };`,
-    error: `.needs <std>
-// Demonstrates how a panic surfaces as a sandbox failure.
+    primes: `.needs <std>
+// Print every prime up to 50 with plain loops and a helper function.
 import {print} from "String" under str;
 
-fn main() -> int {
-    str.print("About to panic...");
-    panic("boom");
-};`,
-    bubble: `.needs <std>
-// Bubble operator sample: devide() returns Error which short-circuits callers.
+fn isPrime(int n) -> bool {
+    if n < 2 {
+        return false;
+    };
+    for mutable int d = 2; d * d <= n; d = d + 1 {
+        if n % d == 0 {
+            return false;
+        };
+    };
+    return true;
+};
 
-import { openFile, createFile } from "files" under fs;
+fn main() -> int {
+    mutable int found = 0;
+    for mutable int n = 2; n <= 50; n = n + 1 {
+        if isPrime(n) {
+            str.print(\`{n} \`);
+            found = found + 1;
+        };
+    };
+    str.print(\`\\n{found} primes up to 50\\n\`);
+    return 0;
+};`,
+    queue: `.needs <std>
+// A work queue on the stdlib deque: jobs run in order, and a
+// priority job pushed to the front jumps the line.
+import deque from "Collections/deque";
+import {print} from "String" under str;
+import string from "String";
+
+fn main() -> int {
+    let jobs = new deque::<string>(8);
+    jobs.push_back("write the report");
+    jobs.push_back("review the pull request");
+    jobs.push_back("water the plants");
+    jobs.push_front("fix the build");
+
+    mutable bool done = false;
+    while !done {
+        match jobs.pop_front() {
+            Some(job) => str.print(\`doing: {job}\\n\`),
+            None => { done = true; }
+        };
+    };
+    str.print("all jobs done\\n");
+    return 0;
+};`,
+    errors: `.needs <std>
+// Errors are values: divide returns a result, and the ! operator
+// bubbles a failure straight out of the caller.
 import result from "Utils/result";
-import {accept, reject, resultWrapper} from "Utils/result" under res;
+import {reject, resultWrapper} from "Utils/result" under res;
 import {print} from "String" under str;
 import string from "String";
 import Error from "Utils/Error";
 
-fn devide(int a, int b) -> int! {
-    if b == 0 return new Error("Cannot Devide by 0");
+fn divide(int a, int b) -> int! {
+    if b == 0 {
+        return res.reject::<int>(Error("cannot divide by zero"));
+    };
     return a / b;
 };
 
-fn ratioOfParts(int total, int partitions, int chunks) -> int! {
-    let perPartition = devide(total, partitions)!;
-
-    let perChunk = devide(perPartition, chunks)!;
-    return perChunk;
+fn perChunk(int total, int partitions, int chunks) -> int! {
+    const int perPartition = divide(total, partitions)!;
+    const int chunk = divide(perPartition, chunks)!;
+    return chunk;
 };
 
-fn showCase(int total, int partitions, int chunks, string label) {
-    match ratioOfParts(total, partitions, chunks) {
-        Ok(val) => str.print(\`{label} succeeded: {val}\\n\`),
-        Err(e) => str.print(\`{label} failed: {e}\\n\`)
+fn show(int total, int partitions, int chunks, string label) {
+    match perChunk(total, partitions, chunks) {
+        Ok(value) => str.print(\`{label}: {value} per chunk\\n\`),
+        Err(e) => str.print(\`{label}: {e}\\n\`)
     };
 };
 
-fn main() {
-    // This run hits the divide-by-zero Error and bubbles it to showCase.
-    showCase(10, 0, 2, "Zero partitions");
-    // This run succeeds and proves the happy-path output.
-    showCase(10, 5, 2, "Even split");
+fn main() -> int {
+    show(100, 4, 5, "even split");
+    show(100, 0, 5, "zero partitions");
+    return 0;
 };`,
-    jsonround: `.needs <std>
-import string from "String";
-import unordered_map from "Collections/unordered_map";
-import { print } from "String" under str;
+    roster: `.needs <std>
+// Classes with real types: u64 ids, u32 grades, and an average
+// computed from the vector's usize count.
 import vector from "Collections/Vector";
-import option from "Utils/option";
-import {Some, None, optionWrapper}from "Utils/option" under opt;
-import result from "Utils/result";
-import {accept, reject}from "Utils/result" under res;
-import Box from "Memory";
-import {wrap}from "Memory" under box;
-import JSON from "JSON";
-import {parse}from "JSON/Parse" under parser;
-import {Object, String, Number, Boolean, List}from "JSON" under json;
-import {wrap}from "Memory" under box;
-import {make_tuple}from "Collections/Tuple" under tup;
+import {print} from "String" under str;
+import uni_string from "uni_string";
 
-fn show_roundtrip(string source) -> bool {
-    str.print("---Parsing roundtrip---\\n");
-    let __roundtrip_unused = match parser.parse(source) {
-        Ok(v) => {
-            str.print(\`Parsed JSON object:\\n{v.stringify()}\\n\`);
-            true;
-        },
-        Err(e) => {
-            str.print(\`Failed to parse sample JSON: {e}\\n\`);
-            false;
-        },
+class Assignment {
+    public mutable uni_string name = "";
+    public mutable u32 grade = 0;
+
+    fn init(uni_string &&name, u32 grade) -> Self {
+        my.name = $name;
+        my.grade = grade;
+        return my;
     };
-    return true;
 };
 
-fn show_error_sample() -> bool {
-    str.print("---Checking error handling---\\n");
-    let broken = "{\\"student\\":{\\"name\\":\\"Jane\\",\\"grade\\":\\"A+\\",\\"classes\\":[\\"Math\\",\\"Science\\",{\\"name\\":\\"History\\"]},\\"advisor\\":{\\"name\\":\\"Dr. Smith\\",\\"office\\":{\\"building\\":\\"North\\"}}"; // deeply nested object missing braces/comma
-    let __error_unused = match parser.parse(broken) {
-        Ok(_) => {
-            str.print("Unexpectedly parsed invalid JSON\\n");
-            false;
-        },
-        Err(e) => {
-            str.print(\`Expected failure: {e}\\n\`);
-            true;
-        },
+class Student {
+    public mutable u64 id;
+    public mutable uni_string name = "";
+    public mutable u64 totalPoints = 0;
+    public vector::<Assignment> assignments = new vector::<Assignment>();
+
+    fn init(u64 id, uni_string &&name) -> Self {
+        my.id = id;
+        my.name = $name;
+        return my;
     };
-    return true;
+
+    fn addAssignment(Assignment &&assignment) {
+        const u32 grade = assignment.grade;
+        my.assignments.push_back($assignment);
+        my.totalPoints = my.totalPoints + grade;
+    };
+
+    fn getAverage() -> u64 {
+        const usize count = my.assignments.count();
+        if count == 0 {
+            return 0;
+        };
+        return my.totalPoints / count;
+    };
 };
 
-fn main () -> int {
-    let assignments = new vector::<Box::<JSON>>();
-    assignments.push_back(box.wrap(json.String("Math Assignment")));
-    assignments.push_back(box.wrap(json.String("Science Project")));
-    assignments.push_back(box.wrap(json.String("History Essay")));
-    let meta = json.Object({
-        "author": box.wrap(json.String("John Doe")),
-        "version": box.wrap(json.String("1.0.0")),
-        "date": box.wrap(json.String("2023-10-01")),
-        "extra": box.wrap(json.String("Excellent performance!")),
-    });
-    let obj = json.Object({
-        "name": box.wrap(json.String("Jane")),
-        "age": box.wrap(json.Number(42)),
-        "grade": box.wrap(json.String("A+")),
-        "seat": box.wrap(json.Number(12)),
-        "meta": box.wrap(meta),
-        "work": box.wrap(json.List(assignments)),
-    });
-    let obj_str = obj.stringify(1);
-    str.print(\`{obj_str}\\n\\n\\n\`);
-    show_roundtrip(obj.stringify());
-    show_error_sample();
+fn main() -> int {
+    let roster = new vector::<Student>();
+
+    let ada = new Student(1, "Ada");
+    ada.addAssignment(new Assignment("Homework", 95));
+    ada.addAssignment(new Assignment("Quiz", 88));
+    roster.push_back($ada);
+
+    let grace = new Student(2, "Grace");
+    grace.addAssignment(new Assignment("Homework", 100));
+    roster.push_back($grace);
+
+    foreach s in roster {
+        str.print(\`{s.name}: average {s.getAverage()}\\n\`);
+    };
+    return 0;
+};`,
+    async: `.needs <std>
+// Spawn two tasks, let the native scheduler run them, and
+// await both results in an async main.
+import {print} from "String" under str;
+
+async fn sumRange(int from, int to) -> int {
+    mutable int total = 0;
+    for mutable int n = from; n <= to; n = n + 1 {
+        total = total + n;
+    };
+    return total;
+};
+
+async fn main() -> int {
+    const let first = spawn sumRange(1, 50);
+    const let second = spawn sumRange(51, 100);
+    const int a = await first;
+    const int b = await second;
+    str.print(\`sum 1..100 = {a + b}\\n\`);
     return 0;
 };`
   };
