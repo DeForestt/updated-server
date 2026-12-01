@@ -47,4 +47,4 @@ jobs:
           cache-to: type=gha,scope=aflat-server-base,mode=max
 
       - name: Smoke test base image
-        run: docker run --rm "${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.tag }}" -c 'docker --version && curl --version >/dev/null && gcc --version >/dev/null && echo base image OK'
+        run: docker run --rm "${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.tag }}" bash -c 'docker --version && curl --version >/dev/null && gcc --version >/dev/null && echo base image OK'
