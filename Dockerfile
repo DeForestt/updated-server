@@ -9,6 +9,8 @@ RUN apt-get update && apt-get install -y \
     libboost-all-dev \
     bash \
     sudo \
+    curl \
+    ca-certificates \
     docker.io \
     && rm -rf /var/lib/apt/lists/*
 
