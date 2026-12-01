@@ -1,0 +1,28 @@
+# Base image for the aflat-server image: Ubuntu plus the OS packages the
+# server needs at build and run time.
+#
+# This exists so `fly deploy` never runs apt. Some build environments
+# (Fly's Depot builders) cannot reach the Ubuntu archives from inside a
+# build step — plain HTTP times out, and HTTPS fails certificate
+# verification behind the builder's egress — while GitHub Actions
+# runners reach them fine. So the packages are installed here, in CI,
+# and the deploy build starts from the published result.
+#
+# Published as deforestt/aflat-server-base:latest by
+# .github/workflows/server-base-release.yml whenever this file changes
+# on main (or on manual dispatch).
+#
+# The AFlat toolchain is NOT baked in: it changes with every AFlat merge
+# and is copied from the sandbox image in the main Dockerfile instead.
+FROM ubuntu:latest
+
+# Install dependencies (runtime + linking)
+RUN apt-get update && apt-get install -y \
+    gcc \
+    libc6-dev \
+    bash \
+    sudo \
+    curl \
+    ca-certificates \
+    docker.io \
+    && rm -rf /var/lib/apt/lists/*
