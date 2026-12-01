@@ -13,6 +13,14 @@ primary_region = 'ewr'
 
 [env]
   AFLAT_SANDBOX_IMAGE = 'deforestt/aflat-sandbox:latest'
+  # Workaround for the AFlat stdlib bug where System.execve crashes the child
+  # process when USER or SHELL is unset (Fly machines have neither by default),
+  # which silently breaks every system() call, including the sandbox image
+  # pull. Setting them here means every deploy carries the workaround.
+  # Safe to remove once a compiler with the execve fix is what builds this app.
+  USER = 'root'
+  SHELL = '/bin/bash'
+  HOME = '/root'
 
 [[mounts]]
   source = 'docker'
