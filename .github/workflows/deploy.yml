@@ -1,22 +1,19 @@
 name: Deploy
 
-# Deploys the server to Fly on every merge to main, using the repo's
-# FLY_API_TOKEN secret. Manual dispatch also works.
+# One pipeline for every merge to main:
 #
-# Triggering is split around the base image:
-# - A normal merge deploys directly on push.
-# - A merge that changes Dockerfile.base is ignored by the push trigger;
-#   instead the deploy runs after the Server Base Release workflow
-#   finishes successfully, so the deploy never races the base image
-#   being republished (and never deploys if the base publish failed).
+#   changes -> base (only when Dockerfile.base changed) -> deploy
+#
+# The deploy job needs the base job, so a deploy can never race a base
+# republish, never deploys against a failed base publish, and each
+# merge deploys exactly once. (This replaces the old two-workflow
+# setup, where a push trigger and a workflow_run chain could run two
+# deploys for one merge, the first against the stale base.)
+#
+# Manual dispatch runs the full pipeline, base republish included.
 
 on:
   push:
-    branches: [ "main" ]
-    paths-ignore: [ "Dockerfile.base" ]
-  workflow_run:
-    workflows: [ "Server Base Release" ]
-    types: [ "completed" ]
     branches: [ "main" ]
   workflow_dispatch:
 
@@ -25,8 +22,76 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    outputs:
+      base: ${{ steps.check.outputs.base }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Check whether the base image changed
+        id: check
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "base=true" >> "$GITHUB_OUTPUT"
+          elif git diff --name-only HEAD^ HEAD -- Dockerfile.base | grep -q .; then
+            echo "base=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "base=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  base:
+    name: Publish base image
+    needs: changes
+    if: needs.changes.outputs.base == 'true'
+    runs-on: ubuntu-latest
+    env:
+      IMAGE_NAME: deforestt/aflat-server-base
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set release metadata
+        id: meta
+        run: |
+          DATE=$(date -u +'%Y%m%d')
+          SHORT_SHA=${GITHUB_SHA::7}
+          TAG="base-${DATE}-${SHORT_SHA}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push base image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.base
+          push: true
+          platforms: linux/amd64
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.tag }}
+            ${{ env.IMAGE_NAME }}:latest
+          cache-from: type=gha,scope=aflat-server-base
+          cache-to: type=gha,scope=aflat-server-base,mode=max
+
+      - name: Smoke test base image
+        run: docker run --rm "${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.tag }}" bash -c 'docker --version && curl --version >/dev/null && gcc --version >/dev/null && echo base image OK'
+
   deploy:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    name: Deploy to Fly
+    needs: [changes, base]
+    if: always() && needs.changes.result == 'success' && (needs.base.result == 'success' || needs.base.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
