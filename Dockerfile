@@ -8,6 +8,9 @@ FROM deforestt/aflat-sandbox:latest AS toolchain
 FROM ubuntu:latest
 
 # Install dependencies (runtime + linking only; no compiler build tools)
+# Apt sources are switched to HTTPS first: plain-HTTP egress to the Ubuntu
+# archives times out from some build environments while HTTPS works.
+RUN sed -i 's|http://|https://|g' /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list 2>/dev/null || true
 RUN apt-get update && apt-get install -y \
     gcc \
     libc6-dev \
