@@ -4,19 +4,11 @@
 # from scratch, so deploys only build the server itself.
 FROM deforestt/aflat-sandbox:latest AS toolchain
 
-# Use the latest Ubuntu image
-FROM ubuntu:latest
-
-# Install dependencies (runtime + linking only; no compiler build tools)
-RUN apt-get update && apt-get install -y \
-    gcc \
-    libc6-dev \
-    bash \
-    sudo \
-    curl \
-    ca-certificates \
-    docker.io \
-    && rm -rf /var/lib/apt/lists/*
+# OS packages come from the CI-built base image (Dockerfile.base in this
+# repo, published as deforestt/aflat-server-base) — this build runs no
+# apt at all, because deploy builders cannot reliably reach the Ubuntu
+# archives from inside a build step.
+FROM deforestt/aflat-server-base:latest
 
 # Copy the prebuilt AFlat toolchain from the sandbox image
 ENV AFLAT_ROOT=/opt/aflat
