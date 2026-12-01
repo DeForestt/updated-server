@@ -14,6 +14,10 @@
 #
 # The AFlat toolchain is NOT baked in: it changes with every AFlat merge
 # and is copied from the sandbox image in the main Dockerfile instead.
+#
+# git is here so aflat can pull the project's git dependencies (see
+# aflat.cfg) itself during the server build — no workflow stages
+# dependency checkouts into the build context anymore.
 FROM ubuntu:latest
 
 # Install dependencies (runtime + linking)
@@ -26,5 +30,6 @@ RUN apt-get update && apt-get install -y \
     sudo \
     curl \
     ca-certificates \
+    git \
     docker.io \
     && rm -rf /var/lib/apt/lists/*
