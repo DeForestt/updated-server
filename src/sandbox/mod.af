@@ -13,6 +13,7 @@ import Random from "math";
 import {worker} from "concurrency" under async;
 
 mutable any sandboxImagePrep = NULL;
+mutable any sandboxImageRefresh = NULL;
 mutable int sandboxCounter = 0;
 
 fn nextSandboxRoot() -> string {
@@ -148,7 +149,7 @@ fn imageTag(const string image) -> string {
 	if tagLength <= 0 {
 		return new string("latest");
 	};
-	return image.subString(colonIndex + 1, tagLength);
+	return image.subString(colonIndex + 1, image.len());
 };
 
 fn cleanupOldSandboxImages(const string image) {
@@ -201,12 +202,198 @@ fn ensureSandboxImage(const string image) -> bool {
 		return false;
 };
 
+fn imageDigestPath() -> string {
+	return new string("./tmp/aflat-sandbox-image.digest");
+};
+
+fn imageRegistry(const string image) -> string {
+	const string repo = imageRepository(image);
+	mutable int index = 0;
+	while index < repo.len() {
+		if repo.at(index) == '/' {
+			const string first = repo.subString(0, index);
+			if first == "localhost" {
+				return first.copy();
+			};
+			mutable int scan = 0;
+			mutable bool registryLike = false;
+			while scan < first.len() {
+				if first.at(scan) == '.' {
+					registryLike = true;
+				};
+				if first.at(scan) == ':' {
+					registryLike = true;
+				};
+				scan = scan + 1;
+			};
+			if registryLike {
+				return first.copy();
+			};
+			return new string("docker.io");
+		};
+		index = index + 1;
+	};
+	return new string("docker.io");
+};
+
+fn imageRepoPath(const string image) -> string {
+	const string repo = imageRepository(image);
+	const string registry = imageRegistry(image);
+	if registry == "docker.io" {
+		return repo.copy();
+	};
+	return repo.subString(registry.len() + 1, repo.len());
+};
+
+fn readTrimmedFile(const string path) -> string {
+	match readFileContents(path) {
+		Ok(contents) => {
+			return contents.trim('\n').trim(' ');
+		},
+		Err(_) => {
+			return new string("");
+		}
+	};
+};
+
+fn extractJsonToken(const string json) -> string {
+	const string marker = "\"token\":\"";
+	const int markerAt = json.find(marker, 0);
+	if markerAt < 0 {
+		return new string("");
+	};
+	const int valueStart = markerAt + marker.len();
+	const int valueEnd = json.find("\"", valueStart);
+	if valueEnd < 0 {
+		return new string("");
+	};
+	return json.subString(valueStart, valueEnd);
+};
+
+fn extractDigestHeader(const string headers) -> string {
+	const string lower = headers.toLower();
+	const string marker = "docker-content-digest:";
+	const int markerAt = lower.find(marker, 0);
+	if markerAt < 0 {
+		return new string("");
+	};
+	const int valueStart = markerAt + marker.len();
+	mutable int valueEnd = lower.find("\n", valueStart);
+	if valueEnd < 0 {
+		valueEnd = lower.len();
+	};
+	const string value = lower.subString(valueStart, valueEnd);
+	return value.trim(' ').trim('\r').trim('\n');
+};
+
+fn remoteImageDigest(const string image) -> string {
+	const string repo = imageRepoPath(image);
+	const string tag = imageTag(image);
+	const string registry = imageRegistry(image);
+	ensureDirectory("./tmp");
+	mutable string token = new string("");
+	const string headersPath = "./tmp/aflat-sandbox-manifest-headers.txt";
+	mutable string headCmd = new string("");
+	if registry == "docker.io" {
+		const string tokenPath = "./tmp/aflat-sandbox-token.json";
+		const string tokenCmd = `curl -fsS --max-time 20 "https://auth.docker.io/token?service=registry.docker.io&scope=repository:{repo}:pull" > {tokenPath} 2>/dev/null`;
+		sys.system(tokenCmd.cstr());
+		match readFileContents(tokenPath) {
+			Ok(json) => {
+				token = extractJsonToken(json);
+			},
+			Err(_) => {}
+		};
+		if token.len() > 0 {
+			headCmd = `curl -fsSI --max-time 20 -H "Authorization: Bearer {token}" -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" "https://registry-1.docker.io/v2/{repo}/manifests/{tag}" > {headersPath} 2>/dev/null`;
+		} else {
+			headCmd = `curl -fsSI --max-time 20 -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" "https://registry-1.docker.io/v2/{repo}/manifests/{tag}" > {headersPath} 2>/dev/null`;
+		};
+	} else {
+		headCmd = `curl -fsSI --max-time 20 -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" "https://{registry}/v2/{repo}/manifests/{tag}" > {headersPath} 2>/dev/null`;
+	};
+	sys.system(headCmd.cstr());
+	match readFileContents(headersPath) {
+		Ok(headers) => {
+			return extractDigestHeader(headers);
+		},
+		Err(_) => {
+			return new string("");
+		}
+	};
+};
+
+fn localImageDigest(const string image) -> string {
+	const string digestPath = "./tmp/aflat-sandbox-local-digest.txt";
+	ensureDirectory("./tmp");
+	const string command = `docker image inspect {image} 2>/dev/null | grep -o \'@sha256:[a-f0-9]*\' | head -n 1 | cut -c 2- > {digestPath}`;
+	sys.system(command.cstr());
+	return readTrimmedFile(digestPath);
+};
+
+fn recordedImageDigest() -> string {
+	const string path = imageDigestPath();
+	return readTrimmedFile(path);
+};
+
+fn writeRecordedImageDigest(const string digest) {
+	if digest.len() > 0 {
+		const string path = imageDigestPath();
+		writeTextFile(path, digest);
+	};
+};
+
+fn pullSandboxImage(const string image) -> bool {
+	const string pullCmd = `if command -v ionice >/dev/null 2>&1; then ionice -c3 nice -n 19 docker pull {image}; else nice -n 19 docker pull {image}; fi`;
+	if sys.system(pullCmd.cstr()) == 0 {
+		cleanupOldSandboxImages(image);
+		return true;
+	};
+	return false;
+};
+
+fn refreshSandboxImage(const string image) -> bool {
+	const bool haveLocal = isSandboxImageAvailable(image);
+	const string remoteDigest = remoteImageDigest(image);
+	if haveLocal {
+		if remoteDigest.len() == 0 {
+			log.warning(`Cannot check the registry for sandbox image {image}; keeping the local copy`);
+			return true;
+		};
+		if remoteDigest == recordedImageDigest() {
+			log.debug(`Sandbox image {image} is current at {remoteDigest}`);
+			return true;
+		};
+		if remoteDigest == localImageDigest(image) {
+			log.debug(`Sandbox image {image} is current at {remoteDigest}`);
+			return true;
+		};
+		log.info(`Sandbox image {image} has a newer digest {remoteDigest}; pulling`);
+	};
+	if pullSandboxImage(image) {
+		if remoteDigest.len() > 0 {
+			writeRecordedImageDigest(remoteDigest);
+		} else {
+			const string pulledDigest = localImageDigest(image);
+			writeRecordedImageDigest(pulledDigest);
+		};
+		log.info(`Sandbox image {image} pulled`);
+		return true;
+	};
+	if haveLocal {
+		log.warning(`Pull for sandbox image {image} failed; keeping the local copy`);
+		return true;
+	};
+	log.error(`Sandbox image {image} is not available; docker pull failed`);
+	return false;
+};
+
 any prepareSandboxImageInBackground(const adr __arg) : async.worker::<adr> {
 	const string image = resolveDockerImage();
 	const string tag = imageTag(image);
 	log.info(`Preparing sandbox image tag {tag} in background`);
 	writeImageStatus("preparing");
-	if ensureSandboxImage(image) {
+	if refreshSandboxImage(image) {
 		writeImageStatus("ready");
 		log.info(`Sandbox image tag {tag} is ready`);
 		return "ready";
@@ -216,11 +403,29 @@ any prepareSandboxImageInBackground(const adr __arg) : async.worker::<adr> {
 	return "error";
 };
 
+any sandboxImageRefreshLoop(const adr __arg) : async.worker::<adr> {
+	while true {
+		sys.system("sleep 300");
+		const string image = resolveDockerImage();
+		if refreshSandboxImage(image) {
+			writeImageStatus("ready");
+		} else {
+			if !isSandboxImageAvailable(image) {
+				writeImageStatus("error");
+			};
+		};
+	};
+	return "stopped";
+};
+
 export fn startSandboxImagePreparation() {
 	if sandboxImagePrep == NULL {
 		cleanupOldSandboxRuns();
 		writeImageStatus("preparing");
 		sandboxImagePrep = prepareSandboxImageInBackground(NULL);
+	};
+	if sandboxImageRefresh == NULL {
+		sandboxImageRefresh = sandboxImageRefreshLoop(NULL);
 	};
 };
 
