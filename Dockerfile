@@ -1,3 +1,7 @@
+# The base image can be overridden at build time (CI builds the base
+# from the same PR and passes it in); deploys use the published default.
+ARG SERVER_BASE=deforestt/aflat-server-base:latest
+
 # The AFlat toolchain (compiler + stdlib) comes from the sandbox image,
 # which the aflat repo's Sandbox Release workflow rebuilds and pushes on
 # every merge to aflat main. The server image no longer compiles AFlat
@@ -8,7 +12,7 @@ FROM deforestt/aflat-sandbox:latest AS toolchain
 # repo, published as deforestt/aflat-server-base) — this build runs no
 # apt at all, because deploy builders cannot reliably reach the Ubuntu
 # archives from inside a build step.
-FROM deforestt/aflat-server-base:latest
+FROM ${SERVER_BASE}
 
 # Copy the prebuilt AFlat toolchain from the sandbox image
 ENV AFLAT_ROOT=/opt/aflat
@@ -29,8 +33,9 @@ RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 # Expose port 8080 for the AFlat server
 EXPOSE 8080
 
-# Build the project with the prebuilt aflat
-RUN aflat build
+# Build the project with the prebuilt aflat (bin/ is gitignored, so a
+# clean checkout has no output directory — create it first)
+RUN mkdir -p bin && aflat build
 
 # Set the entry point to run the Aflat project
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]

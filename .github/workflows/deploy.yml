@@ -32,6 +32,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # dotenv is a build-time dependency (see aflat.cfg): aflat pulls
+      # it into src/dotenv when it can reach GitHub, which the Fly
+      # builder cannot. Pull it here and let it ride into the deploy
+      # build as part of the context.
+      - name: Check out the dotenv dependency
+        uses: actions/checkout@v4
+        with:
+          repository: DeForestt/dotenv
+          path: src/dotenv
+
       - name: Set up flyctl
         uses: superfly/flyctl-actions/setup-flyctl@master
 

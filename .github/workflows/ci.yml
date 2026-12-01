@@ -1,0 +1,36 @@
+name: CI
+
+# Check build for every pull request, on a clean checkout — so anything
+# the build needs that is not in the repo fails here instead of failing
+# the deploy. The base image is built from this PR's own Dockerfile.base
+# and passed into the server build, so a PR that changes the base is
+# checked against its own base, not the previously published one.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # dotenv is a build-time dependency (see aflat.cfg): aflat pulls
+      # it into src/dotenv when it can reach GitHub. Do the pull here,
+      # where the network works, so the image build does not have to.
+      - name: Check out the dotenv dependency
+        uses: actions/checkout@v4
+        with:
+          repository: DeForestt/dotenv
+          path: src/dotenv
+
+      - name: Build the base image from this PR
+        run: docker build -f Dockerfile.base -t aflat-server-base:check .
+
+      - name: Build the server image
+        run: docker build --build-arg SERVER_BASE=aflat-server-base:check -t aflat-server:check .
+
+      - name: Run the test suite
+        run: docker run --rm --entrypoint bash aflat-server:check -c 'aflat test'
