@@ -1,0 +1,41 @@
+name: Deploy
+
+# Deploys the server to Fly on every merge to main, using the repo's
+# FLY_API_TOKEN secret. Manual dispatch also works.
+#
+# Triggering is split around the base image:
+# - A normal merge deploys directly on push.
+# - A merge that changes Dockerfile.base is ignored by the push trigger;
+#   instead the deploy runs after the Server Base Release workflow
+#   finishes successfully, so the deploy never races the base image
+#   being republished (and never deploys if the base publish failed).
+
+on:
+  push:
+    branches: [ "main" ]
+    paths-ignore: [ "Dockerfile.base" ]
+  workflow_run:
+    workflows: [ "Server Base Release" ]
+    types: [ "completed" ]
+    branches: [ "main" ]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up flyctl
+        uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Deploy to Fly
+        run: flyctl deploy --remote-only
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
