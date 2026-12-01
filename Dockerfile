@@ -1,12 +1,16 @@
+# The AFlat toolchain (compiler + stdlib) comes from the sandbox image,
+# which the aflat repo's Sandbox Release workflow rebuilds and pushes on
+# every merge to aflat main. The server image no longer compiles AFlat
+# from scratch, so deploys only build the server itself.
+FROM deforestt/aflat-sandbox:latest AS toolchain
+
 # Use the latest Ubuntu image
 FROM ubuntu:latest
 
-# Install dependencies
+# Install dependencies (runtime + linking only; no compiler build tools)
 RUN apt-get update && apt-get install -y \
-    g++ \
-    cmake \
-    git \
-    libboost-all-dev \
+    gcc \
+    libc6-dev \
     bash \
     sudo \
     curl \
@@ -14,19 +18,11 @@ RUN apt-get update && apt-get install -y \
     docker.io \
     && rm -rf /var/lib/apt/lists/*
 
-# Clone and build AFlat using the official workflow
-ENV AFLAT_ROOT=/root/.aflat/aflat
-ENV AFLAT_PORTABLE_FLAGS="-O2 -DNDEBUG -march=x86-64 -mtune=generic"
-RUN mkdir -p /root/.aflat \
-    && git clone https://github.com/DeForestt/aflat.git ${AFLAT_ROOT}
-
-RUN cmake -S ${AFLAT_ROOT} -B ${AFLAT_ROOT}/build -DCMAKE_BUILD_TYPE=Release \
-        -DCMAKE_C_FLAGS_RELEASE="${AFLAT_PORTABLE_FLAGS}" \
-        -DCMAKE_CXX_FLAGS_RELEASE="${AFLAT_PORTABLE_FLAGS}" \
-    && cmake --build ${AFLAT_ROOT}/build --target aflat \
-    && cd ${AFLAT_ROOT} && bash rebuild-libs.sh
-
+# Copy the prebuilt AFlat toolchain from the sandbox image
+ENV AFLAT_ROOT=/opt/aflat
+COPY --from=toolchain /opt/aflat /opt/aflat
 ENV PATH=${AFLAT_ROOT}/bin:$PATH
+ENV AFLAT_PORTABLE_OUTPUT=1
 
 # Prepare the project directory
 RUN mkdir /project
@@ -41,7 +37,7 @@ RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 # Expose port 8080 for the AFlat server
 EXPOSE 8080
 
-# Build the project with the freshly built aflat
+# Build the project with the prebuilt aflat
 RUN aflat build
 
 # Set the entry point to run the Aflat project
