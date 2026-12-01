@@ -4,6 +4,17 @@
 /.cache/
 /head/
 
+# Local AFlat dependencies
+/src/aflat_db/
+/src/dotenv/
+/aflat_db.aflat.cfg
+/dotenv.aflat.cfg
+
+# Environment files
+.env
+.env.*
+!.env.example
+
 # Editor/OS noise
 .DS_Store
 *.swp
