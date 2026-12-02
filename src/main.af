@@ -184,7 +184,7 @@ class AflatServer signs Server {
 		return res.accept($v);
 	};
 
-  fn create_api_key(HTTPMessage msg) : POST("api/keys") {
+  fn create_api_key(HTTPMessage msg) : POST("/api/keys") {
 		let v = new HTTPResponse("TEST", "200", "Ok");
 		v.addHeader("Content-Type", "application/json; charset=utf-8");
 		return res.accept($v);
