@@ -1,0 +1,122 @@
+.needs <std>
+.needs <asm>
+
+import Server from "HTTP/Server";
+import HTTPMessage, HTTPResponse from "HTTP";
+import string from "String";
+import uni_string from "uni_string";
+import vector from "Collections/Vector";
+import unordered_map from "Collections/unordered_map";
+import option from "Utils/option";
+import {methodToString} from "HTTP" under http;
+import {validateKey, recordUse} from "../data" under db;
+import {info} from "../flat_log" under log;
+
+// Metadata-driven gate middleware.
+//
+// Endpoints declare policy as metadata tags (see the POST annotation in
+// main.af): `AUTH` means the request must carry a valid api key, `LOG`
+// means the request is logged. This middleware never short-circuits a
+// request: beforeMeta validates and stamps the verdict into the
+// request's own metadata map, and the handler checks the stamp. The
+// stamp keys are:
+//   auth.status     HTTP status code for a rejected request ("401", ...)
+//   auth.statusText matching status text ("Unauthorized", ...)
+//   auth.error      the error message for a rejected request
+//   auth.ok         "true" when the presented key validated
+//   auth.keyId      the validated key's record id ("<pageId>:<slotId>")
+// A successful validation also records the use (db.recordUse), exactly
+// where the old in-handler gate did: failures never record, and a use
+// is counted even if the handler later answers 503.
+
+private fn hasTag(const vector::<uni_string> metadata, const adr tag) -> bool {
+	const uni_string wanted = new uni_string(tag);
+	for mutable usize i = 0; i < metadata.count(); i = i + 1 {
+		const uni_string value = metadata.get(i).expect("endpoint metadata index invalid");
+		if value == wanted {
+			return true;
+		};
+	};
+	return false;
+};
+
+private fn stamp(HTTPMessage message, const adr key, const adr value) -> void {
+	const uni_string k = new uni_string(key);
+	const uni_string v = new uni_string(value);
+	message.metadata.set(k, $v);
+	return;
+};
+
+private fn stampError(HTTPMessage message, const adr status, const adr statusText, const adr error) -> void {
+	stamp(message, "auth.status", status);
+	stamp(message, "auth.statusText", statusText);
+	stamp(message, "auth.error", error);
+	return;
+};
+
+fn authBefore(const Server server, const HTTPMessage message, const vector::<uni_string> metadata) -> loan HTTPMessage {
+	if !hasTag(metadata, "AUTH") {
+		return message;
+	};
+
+	const option::<uni_string> presented = message.getHeader("x-api-key");
+	mutable uni_string raw = new uni_string("");
+	match presented {
+		Some(v) => { raw = v; },
+		None => {}
+	};
+	if raw.len() == 0 {
+		stampError(message, "401", "Unauthorized", "missing api key");
+		return message;
+	};
+
+	match run db.validateKey(raw) {
+		Ok(check) => {
+			if check.isUnknown() {
+				stampError(message, "401", "Unauthorized", "invalid api key");
+				return message;
+			};
+			if check.isRevoked() {
+				stampError(message, "403", "Forbidden", "api key revoked");
+				return message;
+			};
+			if check.isExpired() {
+				stampError(message, "403", "Forbidden", "api key expired");
+				return message;
+			};
+			if check.isLimited() {
+				stampError(message, "429", "Too Many Requests", "api key rate limit exceeded");
+				return message;
+			};
+			match run db.recordUse(check.id) {
+				Ok(_) => {
+					stamp(message, "auth.ok", "true");
+					const uni_string keyId = `{check.id.pageId}:{check.id.slotId}`;
+					const string keyIdText = keyId.to_string();
+					stamp(message, "auth.keyId", keyIdText.cstr());
+				},
+				Err(_) => {
+					stampError(message, "500", "Internal Server Error", "api key validation failed");
+				}
+			};
+		},
+		Err(_) => {
+			stampError(message, "500", "Internal Server Error", "api key validation failed");
+		}
+	};
+	return message;
+};
+
+fn authAfter(const Server server, const HTTPMessage message, const HTTPResponse response, const vector::<uni_string> metadata) -> loan HTTPResponse {
+	if hasTag(metadata, "LOG") {
+		log.info(`[{http.methodToString(message.method)}] {message.endpoint} {response.getStatusCode()}\n`);
+	};
+	return response;
+};
+
+export fn hooks() -> unordered_map::<adr, adr> {
+	const let map = new unordered_map::<adr, adr>();
+	map.set("beforeMeta", authBefore);
+	map.set("afterMeta", authAfter);
+	return map;
+};

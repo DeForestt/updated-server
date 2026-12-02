@@ -30,52 +30,14 @@ import {parse}from "JSON/Parse" under parser;
 import {Object, String, Number, Boolean, List}from "JSON" under json;
 import {wrap}from "Memory" under box;
 import {getEnvVar} from "./dotenv" under env;
-import {getApiKeyTable, issueKey, validateKey, recordUse} from "./data" under db;
+import {issueKey} from "./data" under db;
+import {hooks} from "./auth" under auth;
 import vector from "Collections/Vector";
 
-// Headers come from the stdlib now: HTTPMessage.getHeader canonicalizes
-// the name (lowercase, surrounding whitespace stripped) and returns
-// Some(value) when the request carries the header, None when it does
-// not. `name` is the bare header name, e.g. "x-api-key".
-//
-// The value is whitespace-stripped by hand here, not with trim():
-// the parser stores values via String.trim, which is defective on
-// current main (it intermittently returns its input untrimmed — see
-// aflat PR #675's body), so a value sent as "X-Api-Key: <key>" can
-// arrive with its leading space intact and fail validation. The
-// old helper trimmed the value itself; this keeps that behavior.
-fn headerValue(HTTPMessage req, const adr name) -> string {
-	const string raw = req.getHeader(name).or(new uni_string("")).to_string();
-	mutable int start = 0;
-	while start < raw.len() {
-		const char c = raw.at(start);
-		if c != ' ' {
-			if c != '\r' {
-				if c != '\n' {
-					if c != '\t' {
-						break;
-					};
-				};
-			};
-		};
-		start = start + 1;
-	};
-	mutable int end = raw.len();
-	while end > start {
-		const char c = raw.at(end - 1);
-		if c != ' ' {
-			if c != '\r' {
-				if c != '\n' {
-					if c != '\t' {
-						break;
-					};
-				};
-			};
-		};
-		end = end - 1;
-	};
-	return raw.subString(start, end);
-};
+// Header reads go through the stdlib's HTTPMessage.getHeader, which
+// canonicalizes the name (lowercase, surrounding whitespace stripped)
+// and returns Some(value) when the request carries the header, None
+// when it does not. Callers pass the bare name, e.g. "x-api-key".
 
 fn jsonErrorResponse(const adr status, const adr statusText, const adr message) -> HTTPResponse {
 	mutable string body = "{\"error\":\"";
@@ -108,6 +70,10 @@ class AflatServer signs Server {
 			}
 		};
 		return val;
+	};
+
+	fn apiKeyGate() -> unordered_map::<adr, adr> : Middleware {
+		return auth.hooks();
 	};
 
 	fn addContentLength() : Middleware {
@@ -175,25 +141,29 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn runSandbox(HTTPMessage req) -> HTTPResponse! : POST("/sandbox/run") {
-		const string presented = headerValue(req, "x-api-key");
-		if presented.len() == 0 {
-			return res.accept(jsonErrorResponse("401", "Unauthorized", "missing api key"));
+	// Endpoint policy tags for the sandbox run route: AUTH gates it
+	// behind a valid api key, LOG logs it (see src/auth). The vector is
+	// a named field because the POST decorator passes it on to the
+	// endpoint by reference.
+	const vector::<uni_string> sandboxRunTags = [`AUTH`, `LOG`];
+
+	fn runSandbox(HTTPMessage req) -> HTTPResponse! : POST("/sandbox/run", my.sandboxRunTags) {
+		// The AUTH tag routes this request through the gate middleware
+		// (src/auth), which validates the api key and stamps the verdict
+		// into the request metadata. A rejection stamp is answered here;
+		// no stamp means the key validated (and its use is recorded).
+		const uni_string statusKey = new uni_string("auth.status");
+		const uni_string statusTextKey = new uni_string("auth.statusText");
+		const uni_string errorKey = new uni_string("auth.error");
+		match req.metadata.get(statusKey) {
+			Some(code) => {
+				const string codeText = code.to_string();
+				const string statusText = req.metadata.get(statusTextKey).or(new uni_string("")).to_string();
+				const string message = req.metadata.get(errorKey).or(new uni_string("")).to_string();
+				return res.accept(jsonErrorResponse(codeText.cstr(), statusText.cstr(), message.cstr()));
+			},
+			None => {}
 		};
-		let check = (run db.validateKey(uni_string(presented.cstr())))!;
-		if check.isUnknown() {
-			return res.accept(jsonErrorResponse("401", "Unauthorized", "invalid api key"));
-		};
-		if check.isRevoked() {
-			return res.accept(jsonErrorResponse("403", "Forbidden", "api key revoked"));
-		};
-		if check.isExpired() {
-			return res.accept(jsonErrorResponse("403", "Forbidden", "api key expired"));
-		};
-		if check.isLimited() {
-			return res.accept(jsonErrorResponse("429", "Too Many Requests", "api key rate limit exceeded"));
-		};
-		let __used = (run db.recordUse(check.id))!;
 
 		if !sandbox.isSandboxImageReady() {
 			const string image = sandbox.sandboxImageName();
@@ -268,7 +238,7 @@ class AflatServer signs Server {
 		if adminExpected.len() == 0 {
 			return res.accept(jsonErrorResponse("503", "Service Unavailable", "key issuance is disabled"));
 		};
-		const string adminPresented = headerValue(msg, "x-admin-key");
+		const string adminPresented = msg.getHeader("x-admin-key").or(new uni_string("")).to_string();
 		if !(adminPresented == adminExpected) {
 			return res.accept(jsonErrorResponse("401", "Unauthorized", "invalid admin key"));
 		};
