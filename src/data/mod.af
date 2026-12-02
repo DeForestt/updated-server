@@ -1,15 +1,27 @@
 .needs <std>
+.needs <asm>
 
 import Database from "../aflat_db";
 import Table from "../aflat_db/Table";
 import TableSchema, ColumnSchema from "../aflat_db/Schemas";
 import IndexSchema from "../aflat_db/Index";
-import {Int, Text, Bool} from "../aflat_db/DBValue" under db_value;
-import {Int, Text, Bool} from "../aflat_db/Schemas/Types" under db_type;
+import RecordId from "../aflat_db/Record";
+import {Int, Text, Bool, Long} from "../aflat_db/DBValue" under db_value;
+import {Int, Text, Bool, Long} from "../aflat_db/Schemas/Types" under db_type;
 import Row from "../aflat_db/Row";
 import {createDatabase, openDatabase} from "../aflat_db" under d_b;
 import vector from "Collections/Vector";
+import {sha_256, uuid_v4} from "Crypto" under crypto;
 import {info, debug} from "../flat_log" under log;
+
+// --- Gate constants -------------------------------------------------------
+// Keys live this long from issuance; renewal means issuing a fresh key.
+const i64 KEY_TTL_DAYS = 90;
+const i32 MAX_RUNS_PER_HOUR = 60;
+const i32 MAX_RUNS_PER_DAY = 500;
+
+const i64 HOUR_MILLIS = 3600000;
+const i64 DAY_MILLIS = 86400000;
 
 class DatabaseState {
   private mutable Database value = NULL;
@@ -75,10 +87,26 @@ private async fn apiKeyTable(const DatabaseState state) -> Table! {
   const let db = state.get();
   let found = await db.table(`api_keys`);
   if found.isErr() {
+    // api_keys columns, in order:
+    //   0 id (Text)          1 keyHash (Text, indexed)  2 label (Text)
+    //   3 created (Long)     4 expires (Long)           5 lastUsed (Long)
+    //   6 revoked (Bool)     7 hourWindow (Long)        8 hourCount (Int)
+    //   9 dayWindow (Long)  10 dayCount (Int)
+    // Timestamps are epoch milliseconds. Only id and keyHash are indexed:
+    // neither ever changes, and aflat_db's Table.update does not maintain
+    // indexes.
     let columns = [
       new ColumnSchema(`id`, db_type.Text(), false),
       new ColumnSchema(`keyHash`, db_type.Text(), false),
-      new ColumnSchema(`expires`, db_type.Int(), false),
+      new ColumnSchema(`label`, db_type.Text(), false),
+      new ColumnSchema(`created`, db_type.Long(), false),
+      new ColumnSchema(`expires`, db_type.Long(), false),
+      new ColumnSchema(`lastUsed`, db_type.Long(), false),
+      new ColumnSchema(`revoked`, db_type.Bool(), false),
+      new ColumnSchema(`hourWindow`, db_type.Long(), false),
+      new ColumnSchema(`hourCount`, db_type.Int(), false),
+      new ColumnSchema(`dayWindow`, db_type.Long(), false),
+      new ColumnSchema(`dayCount`, db_type.Int(), false),
     ];
     let schema = new TableSchema(`api_keys`, $columns, new vector::<IndexSchema>());
     let __created = (await db.createTable($schema))!;
@@ -97,4 +125,243 @@ export async fn getApiKeyTable() -> Table! {
   let handle = (await getDBState())!;
   let table = (await apiKeyTable(handle.state))!;
   return table;
+};
+
+// --- Helpers ---------------------------------------------------------------
+
+private fn nowMillis() -> i64 {
+  const TimeSpec ts = TimeSpec();
+  sys_clock_gettime(1, ts);
+  return (ts.tv_sec * 1000) + (ts.tv_nsec / 1000000);
+};
+
+// uni_string has no ==; compare byte by byte (same approach as aflat_db's
+// indexNameMatches).
+private fn uniEquals(immutable uni_string a, immutable uni_string b) -> bool {
+  if a.len() != b.len() {
+    return false;
+  };
+
+  mutable adr aCursor = a.cstr();
+  mutable adr bCursor = b.cstr();
+
+  for i32 i = 0; i < b.len(); i++ {
+    if (aCursor as char) != (bCursor as char) {
+      return false;
+    };
+    aCursor = aCursor + 1;
+    bCursor = bCursor + 1;
+  };
+
+  return true;
+};
+
+private fn textAt(immutable Row row, usize i) -> uni_string {
+  let v = row.get(i).expect("api_keys row is missing a column");
+  match v {
+    Text(s) => return s.clone(),
+    _ => return new uni_string("")
+  };
+};
+
+private fn longAt(immutable Row row, usize i) -> i64 {
+  mutable i64 out = 0;
+  let v = row.get(i).expect("api_keys row is missing a column");
+  match v {
+    Long(n) => { out = n; },
+    Int(n) => { out = n; },
+    _ => {}
+  };
+  return out;
+};
+
+private fn intAt(immutable Row row, usize i) -> i32 {
+  mutable i32 out = 0;
+  let v = row.get(i).expect("api_keys row is missing a column");
+  match v {
+    Int(n) => { out = n; },
+    _ => {}
+  };
+  return out;
+};
+
+private fn boolAt(immutable Row row, usize i) -> bool {
+  mutable bool out = false;
+  let v = row.get(i).expect("api_keys row is missing a column");
+  match v {
+    Bool(b) => { out = b; },
+    _ => {}
+  };
+  return out;
+};
+
+// --- Key checks --------------------------------------------------------------
+
+// Outcome of validateKey. status: 0 ok, 1 unknown, 2 revoked, 3 expired,
+// 4 rate limited. id is the row's RecordId when the key was found.
+unique class KeyCheck {
+  mutable i32 status = 0;
+  mutable RecordId id = NULL;
+
+  fn init(i32 status) -> Self {
+    my.status = status;
+    return my;
+  };
+
+  fn init(i32 status, RecordId &&id) -> Self {
+    my.status = status;
+    my.id = $id;
+    return my;
+  };
+
+  fn isOk() -> bool {
+    return my.status == 0;
+  };
+
+  fn isUnknown() -> bool {
+    return my.status == 1;
+  };
+
+  fn isRevoked() -> bool {
+    return my.status == 2;
+  };
+
+  fn isExpired() -> bool {
+    return my.status == 3;
+  };
+
+  fn isLimited() -> bool {
+    return my.status == 4;
+  };
+};
+
+// Issue a fresh key with the given label. The raw key is returned exactly
+// once, here; only its SHA-256 hash is stored.
+export async fn issueKey(immutable uni_string label) -> uni_string! {
+  let table = (await getApiKeyTable())!;
+  let id = (crypto.uuid_v4())!;
+  let rawA = (crypto.uuid_v4())!;
+  let rawB = (crypto.uuid_v4())!;
+  let raw = rawA.concat(rawB);
+  let hash = crypto.sha_256(raw);
+  let hashOwned = hash.clone();
+  const i64 now = nowMillis();
+  const i64 expires = now + (KEY_TTL_DAYS * DAY_MILLIS);
+  let row = new Row([
+    db_value.Text($id),
+    db_value.Text($hashOwned),
+    db_value.Text(label.clone()),
+    db_value.Long(now),
+    db_value.Long(expires),
+    db_value.Long(0),
+    db_value.Bool(false),
+    db_value.Long(now),
+    db_value.Int(0),
+    db_value.Long(now),
+    db_value.Int(0),
+  ]);
+  let __record = (await table.insert(row))!;
+  log.info("Issued a new api key");
+  return raw;
+};
+
+// Look a presented raw key up by its hash and classify it. Rate limits are
+// evaluated against the current windows but nothing is recorded here;
+// call recordUse once the run is admitted.
+export async fn validateKey(immutable uni_string raw) -> KeyCheck! {
+  let table = (await getApiKeyTable())!;
+  let hash = crypto.sha_256(raw);
+
+  mutable RecordId foundId = NULL;
+  let hashCopy = hash.clone();
+  let keyValue = db_value.Text($hashCopy);
+  let indexName = `api_keys_by_hash`;
+  let byIndex = await table.findByIndex(indexName, keyValue);
+  match byIndex {
+    Ok(&&id) => { foundId = $id; },
+    Err(_) => {}
+  };
+
+  if foundId == NULL {
+    // Fallback for a table created before the hash index existed.
+    log.debug("keyHash index lookup failed; scanning api_keys");
+    foreach record in table.scan() {
+      if foundId == NULL {
+        let rowHash = textAt(record.row, 1);
+        if uniEquals(rowHash, hash) {
+          foundId = new RecordId(record.pageId, record.slotId);
+        };
+      };
+    };
+  };
+
+  if foundId == NULL {
+    return new KeyCheck(1);
+  };
+
+  let row = (await table.getById(foundId))!;
+
+  if boolAt(row, 6) {
+    return new KeyCheck(2);
+  };
+
+  const i64 now = nowMillis();
+  if now > longAt(row, 4) {
+    return new KeyCheck(3);
+  };
+
+  mutable i32 hourCount = intAt(row, 8);
+  if now - longAt(row, 7) >= HOUR_MILLIS {
+    hourCount = 0;
+  };
+
+  mutable i32 dayCount = intAt(row, 10);
+  if now - longAt(row, 9) >= DAY_MILLIS {
+    dayCount = 0;
+  };
+
+  if (hourCount >= MAX_RUNS_PER_HOUR) | (dayCount >= MAX_RUNS_PER_DAY) {
+    return new KeyCheck(4);
+  };
+
+  return new KeyCheck(0, $foundId);
+};
+
+// Record one admitted run against the key: lastUsed plus the hour/day
+// counters, rolling each window over when it has elapsed.
+export async fn recordUse(immutable RecordId id) -> bool! {
+  let table = (await getApiKeyTable())!;
+  let row = (await table.getById(id))!;
+  const i64 now = nowMillis();
+
+  mutable i64 hourWindow = longAt(row, 7);
+  mutable i32 hourCount = intAt(row, 8);
+  if now - hourWindow >= HOUR_MILLIS {
+    hourWindow = now;
+    hourCount = 0;
+  };
+  hourCount = hourCount + 1;
+
+  mutable i64 dayWindow = longAt(row, 9);
+  mutable i32 dayCount = intAt(row, 10);
+  if now - dayWindow >= DAY_MILLIS {
+    dayWindow = now;
+    dayCount = 0;
+  };
+  dayCount = dayCount + 1;
+
+  let updated = new Row([
+    db_value.Text(textAt(row, 0)),
+    db_value.Text(textAt(row, 1)),
+    db_value.Text(textAt(row, 2)),
+    db_value.Long(longAt(row, 3)),
+    db_value.Long(longAt(row, 4)),
+    db_value.Long(now),
+    db_value.Bool(boolAt(row, 6)),
+    db_value.Long(hourWindow),
+    db_value.Int(hourCount),
+    db_value.Long(dayWindow),
+    db_value.Int(dayCount),
+  ]);
+  return await table.update(id, updated);
 };
