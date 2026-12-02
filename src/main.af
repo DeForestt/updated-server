@@ -33,26 +33,48 @@ import {getEnvVar} from "./dotenv" under env;
 import {getApiKeyTable, issueKey, validateKey, recordUse} from "./data" under db;
 import vector from "Collections/Vector";
 
-// HTTPMessage.getHeader in the stdlib never compares against the requested
-// key, so read headers straight from the raw request text instead. `name`
-// is the lowercase header name including the colon, e.g. "x-api-key:".
+// Headers come from the stdlib now: HTTPMessage.getHeader canonicalizes
+// the name (lowercase, surrounding whitespace stripped) and returns
+// Some(value) when the request carries the header, None when it does
+// not. `name` is the bare header name, e.g. "x-api-key".
+//
+// The value is whitespace-stripped by hand here, not with trim():
+// the parser stores values via String.trim, which is defective on
+// current main (it intermittently returns its input untrimmed — see
+// aflat PR #675's body), so a value sent as "X-Api-Key: <key>" can
+// arrive with its leading space intact and fail validation. The
+// old helper trimmed the value itself; this keeps that behavior.
 fn headerValue(HTTPMessage req, const adr name) -> string {
-	const string wanted = new string(name);
-	const vector::<string> lines = req.origin.split('\n');
-	for mutable usize i = 0; i < lines.count(); i = i + 1 {
-		const string line = lines.get(i).expect("request line");
-		if line.len() >= wanted.len() {
-			const string lower = line.toLower();
-			if lower.subString(0, wanted.len()) == wanted {
-				mutable string value = line.subString(wanted.len(), line.len());
-				value = value.trim('\r');
-			value = value.trim(' ');
-			value = value.trim('\r');
-				return value.copy();
+	const string raw = req.getHeader(name).or(new uni_string("")).to_string();
+	mutable int start = 0;
+	while start < raw.len() {
+		const char c = raw.at(start);
+		if c != ' ' {
+			if c != '\r' {
+				if c != '\n' {
+					if c != '\t' {
+						break;
+					};
+				};
 			};
 		};
+		start = start + 1;
 	};
-	return new string("");
+	mutable int end = raw.len();
+	while end > start {
+		const char c = raw.at(end - 1);
+		if c != ' ' {
+			if c != '\r' {
+				if c != '\n' {
+					if c != '\t' {
+						break;
+					};
+				};
+			};
+		};
+		end = end - 1;
+	};
+	return raw.subString(start, end);
 };
 
 fn jsonErrorResponse(const adr status, const adr statusText, const adr message) -> HTTPResponse {
@@ -154,7 +176,7 @@ class AflatServer signs Server {
 	};
 
 	fn runSandbox(HTTPMessage req) -> HTTPResponse! : POST("/sandbox/run") {
-		const string presented = headerValue(req, "x-api-key:");
+		const string presented = headerValue(req, "x-api-key");
 		if presented.len() == 0 {
 			return res.accept(jsonErrorResponse("401", "Unauthorized", "missing api key"));
 		};
@@ -246,7 +268,7 @@ class AflatServer signs Server {
 		if adminExpected.len() == 0 {
 			return res.accept(jsonErrorResponse("503", "Service Unavailable", "key issuance is disabled"));
 		};
-		const string adminPresented = headerValue(msg, "x-admin-key:");
+		const string adminPresented = headerValue(msg, "x-admin-key");
 		if !(adminPresented == adminExpected) {
 			return res.accept(jsonErrorResponse("401", "Unauthorized", "invalid admin key"));
 		};
