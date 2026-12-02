@@ -142,12 +142,9 @@ class AflatServer signs Server {
 	};
 
 	// Endpoint policy tags for the sandbox run route: AUTH gates it
-	// behind a valid api key, LOG logs it (see src/auth). The vector is
-	// a named field because the POST decorator passes it on to the
-	// endpoint by reference.
-	const vector::<uni_string> sandboxRunTags = [`AUTH`, `LOG`];
-
-	fn runSandbox(HTTPMessage req) -> HTTPResponse! : POST("/sandbox/run", my.sandboxRunTags) {
+	// behind a valid api key, LOG logs it (see src/auth). The tag
+	// vector is moved into the endpoint registration (aflat PR #678).
+	fn runSandbox(HTTPMessage req) -> HTTPResponse! : POST("/sandbox/run", [`AUTH`, `LOG`]) {
 		// The AUTH tag routes this request through the gate middleware
 		// (src/auth), which validates the api key and stamps the verdict
 		// into the request metadata. A rejection stamp is answered here;
