@@ -30,7 +30,40 @@ import {parse}from "JSON/Parse" under parser;
 import {Object, String, Number, Boolean, List}from "JSON" under json;
 import {wrap}from "Memory" under box;
 import {getEnvVar} from "./dotenv" under env;
-import {getApiKeyTable} from "./data" under db;
+import {getApiKeyTable, issueKey, validateKey, recordUse} from "./data" under db;
+import vector from "Collections/Vector";
+
+// HTTPMessage.getHeader in the stdlib never compares against the requested
+// key, so read headers straight from the raw request text instead. `name`
+// is the lowercase header name including the colon, e.g. "x-api-key:".
+fn headerValue(HTTPMessage req, const adr name) -> string {
+	const string wanted = new string(name);
+	const vector::<string> lines = req.origin.split('\n');
+	for mutable usize i = 0; i < lines.count(); i = i + 1 {
+		const string line = lines.get(i).expect("request line");
+		if line.len() >= wanted.len() {
+			const string lower = line.toLower();
+			if lower.subString(0, wanted.len()) == wanted {
+				mutable string value = line.subString(wanted.len(), line.len());
+				value = value.trim('\r');
+			value = value.trim(' ');
+			value = value.trim('\r');
+				return value.copy();
+			};
+		};
+	};
+	return new string("");
+};
+
+fn jsonErrorResponse(const adr status, const adr statusText, const adr message) -> HTTPResponse {
+	mutable string body = "{\"error\":\"";
+	const string msg = new string(message);
+	body = body + msg;
+	body = body + "\"}";
+	let resp = new HTTPResponse(body.cstr(), status, statusText);
+	resp.addHeader("Content-Type", "application/json; charset=utf-8");
+	return resp;
+};
 
 class TutorialStep signs Content {
 	fn init(const string filePath) {
@@ -121,6 +154,25 @@ class AflatServer signs Server {
 	};
 
 	fn runSandbox(HTTPMessage req) -> HTTPResponse! : POST("/sandbox/run") {
+		const string presented = headerValue(req, "x-api-key:");
+		if presented.len() == 0 {
+			return res.accept(jsonErrorResponse("401", "Unauthorized", "missing api key"));
+		};
+		let check = (run db.validateKey(uni_string(presented.cstr())))!;
+		if check.isUnknown() {
+			return res.accept(jsonErrorResponse("401", "Unauthorized", "invalid api key"));
+		};
+		if check.isRevoked() {
+			return res.accept(jsonErrorResponse("403", "Forbidden", "api key revoked"));
+		};
+		if check.isExpired() {
+			return res.accept(jsonErrorResponse("403", "Forbidden", "api key expired"));
+		};
+		if check.isLimited() {
+			return res.accept(jsonErrorResponse("429", "Too Many Requests", "api key rate limit exceeded"));
+		};
+		let __used = (run db.recordUse(check.id))!;
+
 		if !sandbox.isSandboxImageReady() {
 			const string image = sandbox.sandboxImageName();
 			const string failure = `Sandbox image {image} is still preparing. Try again shortly.`;
@@ -184,10 +236,45 @@ class AflatServer signs Server {
 		return res.accept($v);
 	};
 
-  fn create_api_key(HTTPMessage msg) : POST("/api/keys") {
-		let v = new HTTPResponse("TEST", "200", "Ok");
-		v.addHeader("Content-Type", "application/json; charset=utf-8");
-		return res.accept($v);
+  fn create_api_key(HTTPMessage msg) -> HTTPResponse! : POST("/api/keys") {
+		mutable string adminExpected = new string("");
+		const string adminKeyName = new string("ADMIN_KEY");
+		match env.getEnvVar(adminKeyName) {
+			Some(v) => { adminExpected = v; },
+			None => {}
+		};
+		if adminExpected.len() == 0 {
+			return res.accept(jsonErrorResponse("503", "Service Unavailable", "key issuance is disabled"));
+		};
+		const string adminPresented = headerValue(msg, "x-admin-key:");
+		if !(adminPresented == adminExpected) {
+			return res.accept(jsonErrorResponse("401", "Unauthorized", "invalid admin key"));
+		};
+
+		mutable string label = new string("unlabeled");
+		match parser.parse(msg.body) {
+			Ok(obj) => {
+				match obj.get("label") {
+					Some(val) => {
+						match val.asString() {
+							Ok(s) => { label = s; },
+							Err(_) => {}
+						};
+					},
+					None => {}
+				};
+			},
+			Err(_) => {}
+		};
+
+		let raw = (run db.issueKey(uni_string(label.cstr())))!;
+		mutable string body = "{\"key\":\"";
+		const string keyText = new string(raw.cstr());
+		body = body + keyText;
+		body = body + "\"}";
+		let resp = new HTTPResponse(body.cstr(), "201", "Created");
+		resp.addHeader("Content-Type", "application/json; charset=utf-8");
+		return res.accept($resp);
   };
 
 	fn tutorialStep(HTTPMessage msg, ? string stepId) : GET("/tutorial/steps/:*") {
