@@ -1,7 +1,7 @@
 .needs <std>
 import Content from "Web/Content";
 
-class Index signs Content {
+class IndexPage signs Content {
     fn imageTag(string tag) : Bind("current_image") {
         return tag.cstr();
     };

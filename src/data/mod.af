@@ -1,0 +1,100 @@
+.needs <std>
+
+import Database from "../aflat_db";
+import Table from "../aflat_db/Table";
+import TableSchema, ColumnSchema from "../aflat_db/Schemas";
+import IndexSchema from "../aflat_db/Index";
+import {Int, Text, Bool} from "../aflat_db/DBValue" under db_value;
+import {Int, Text, Bool} from "../aflat_db/Schemas/Types" under db_type;
+import Row from "../aflat_db/Row";
+import {createDatabase, openDatabase} from "../aflat_db" under d_b;
+import vector from "Collections/Vector";
+import {info, debug} from "../flat_log" under log;
+
+class DatabaseState {
+  private mutable Database value = NULL;
+
+  fn hasValue() -> bool {
+    return my.value != NULL;
+  };
+
+  fn set(Database &&value) -> void {
+    my.value = $value;
+    return;
+  };
+
+  fn get() -> loan Database {
+    return my.value;
+  };
+
+  fn init() -> Self {
+    return my;
+  };
+};
+
+mutable DatabaseState db_state = NULL;
+
+class StateHandle {
+  mutable loan DatabaseState state = NULL;
+
+  fn set(const DatabaseState s) -> void {
+    my.state = s;
+    return;
+  };
+
+  fn init() -> Self {
+    return my;
+  };
+};
+
+private async fn getDBState() -> StateHandle! {
+  if db_state != NULL {
+    let handle = new StateHandle();
+    handle.set(db_state);
+    return handle;
+  };
+
+  const adr database_path = "/var/lib/docker/aflat-db/keys.db";
+  let state = new DatabaseState();
+  let opened = await d_b.openDatabase(database_path);
+  if opened.isErr() {
+    let created = (await d_b.createDatabase(database_path))!;
+    state.set($created);
+  } else {
+    let database = opened!;
+    state.set($database);
+  };
+
+  db_state = $state;
+  let handle = new StateHandle();
+  handle.set(db_state);
+  return handle;
+};
+
+private async fn apiKeyTable(const DatabaseState state) -> Table! {
+  const let db = state.get();
+  let found = await db.table(`api_keys`);
+  if found.isErr() {
+    let columns = [
+      new ColumnSchema(`id`, db_type.Text(), false),
+      new ColumnSchema(`keyHash`, db_type.Text(), false),
+      new ColumnSchema(`expires`, db_type.Int(), false),
+    ];
+    let schema = new TableSchema(`api_keys`, $columns, new vector::<IndexSchema>());
+    let __created = (await db.createTable($schema))!;
+
+    let id_index = new IndexSchema(`api_keys_by_id`, 0, true);
+    let __id_index = (await db.createIndex(`api_keys`, $id_index))!;
+    let hash_index = new IndexSchema(`api_keys_by_hash`, 1, true);
+    let __hash_index = (await db.createIndex(`api_keys`, $hash_index))!;
+    log.debug("Api keys table created");
+    return await db.table(`api_keys`);
+  };
+  return found!;
+};
+
+export async fn getApiKeyTable() -> Table! {
+  let handle = (await getDBState())!;
+  let table = (await apiKeyTable(handle.state))!;
+  return table;
+};

@@ -15,7 +15,7 @@ import option from "Utils/option";
 import {Some, None, optionWrapper} from "Utils/option" under opt;
 import {methodToString} from "HTTP" under http;
 import Content from "Web/Content";
-import Index from "./UI/Index";
+import IndexPage from "./UI/Index";
 import Tutorial from "./UI/Tutorial";
 import Examples from "./UI/Examples";
 import IndexJS from "./UI/Assets/IndexJS";
@@ -30,6 +30,7 @@ import {parse}from "JSON/Parse" under parser;
 import {Object, String, Number, Boolean, List}from "JSON" under json;
 import {wrap}from "Memory" under box;
 import {getEnvVar} from "./dotenv" under env;
+import {getApiKeyTable} from "./data" under db;
 
 class TutorialStep signs Content {
 	fn init(const string filePath) {
@@ -183,6 +184,11 @@ class AflatServer signs Server {
 		return res.accept($v);
 	};
 
+  fn create_api_key(HTTPMessage msg) : POST("api/keys") {
+		let v = new HTTPResponse("TEST", "200", "Ok");
+		v.addHeader("Content-Type", "application/json; charset=utf-8");
+		return res.accept($v);
+  };
 
 	fn tutorialStep(HTTPMessage msg, ? string stepId) : GET("/tutorial/steps/:*") {
 		if stepId.isNone() {
@@ -231,7 +237,7 @@ class AflatServer signs Server {
 	};
 
 	fn index() : GET("/") {
-		Index home = new Index();
+		IndexPage home = new IndexPage();
 		let rendered = home.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
 		resp.addHeader("Content-Type", "text/html");
