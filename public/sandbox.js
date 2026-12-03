@@ -179,34 +179,44 @@ fn main() -> int {
     return 0;
 };`,
     async: `.needs <std>
-// Spawn two tasks; each yields between chunks, so the
-// scheduler interleaves them -- watch the output alternate.
-import {print} from \"String\" under str;
 
-async fn sumRange(const string label, int from, int to) -> int {
+import {print} from "uni_string" under uni;
+import uni_string from "uni_string";
+
+// An async function describes work that can pause and resume.
+async fn addNumbers(const uni_string name, int first, int last) -> int {
     mutable int total = 0;
-    mutable int chunkStart = from;
-    while chunkStart <= to {
-        mutable int chunkEnd = chunkStart + 19;
-        if chunkEnd > to {
-            chunkEnd = to;
-        };
-        for mutable int n = chunkStart; n <= chunkEnd; n = n + 1 {
-            total = total + n;
-        };
-        str.print(\`{label}: through {chunkEnd}\\n\`);
+
+    for mutable int number = first; number <= last; number = number + 1 {
+        total = total + number;
+        uni.print(\`  {name}: added {number}, total = {total}. Giving another task a turn.\\n\`);
+
+        // Pause here. The scheduler can now run another task.
+        // When this task resumes, its local variables keep their values.
         yield;
-        chunkStart = chunkEnd + 1;
     };
+
+    uni.print(\`  {name}: finished! My answer is {total}.\\n\`);
     return total;
 };
 
 async fn main() -> int {
-    const let first = spawn sumRange(\"A\", 1, 50);
-    const let second = spawn sumRange(\"B\", 51, 100);
-    const int a = await first;
-    const int b = await second;
-    str.print(\`sum 1..100 = {a + b}\\n\`);
+    uni.print("TWO TASKS, ONE SUM\\n");
+    uni.print("Let's add 1 + 2 + 3 + 4 + 5 + 6.\\n");
+    uni.print("Task A will add 1..3; task B will add 4..6.\\n\\n");
+
+    // Start both tasks before waiting for either result.
+    const let taskA = spawn addNumbers("A", 1, 3);
+    const let taskB = spawn addNumbers("B", 4, 6);
+
+    uni.print("Both tasks are ready. Watch them take turns:\\n");
+
+    // Await pauses main until each task has returned its answer.
+    const int answerA = await taskA;
+    const int answerB = await taskB;
+
+    uni.print(\`\\nMain: A returned {answerA}; B returned {answerB}.\\n\`);
+    uni.print(\`Main: Together, that's {answerA} + {answerB} = {answerA + answerB}!\\n\`);
     return 0;
 };`
   };
