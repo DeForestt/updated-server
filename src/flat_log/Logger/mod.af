@@ -1,7 +1,7 @@
 .needs <std>
 import string from "String";
 import { print } from "String" under str;
-import {envVar} from "System" under sys;
+import {getEnvVar} from "../../dotenv" under env;
 import { Now } from "DateTime" under dt;
 import DateTime from "DateTime";
 
@@ -66,10 +66,8 @@ mutable Logger logger = NULL;
 export fn getLogger() -> Logger {
   if logger == NULL {
     logger = new Logger();
-    adr level = sys.envVar("LOG_LEVEL");
-    logger.level = logLevelFromString(
-      if level == NULL "INFO" else level
-    );
+    const string level = env.getEnvVar("LOG_LEVEL").or("INFO");
+    logger.level = logLevelFromString(level);
   };
   return logger;
 };

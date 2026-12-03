@@ -13,7 +13,9 @@ import {createDatabase, openDatabase} from "../aflat_db" under d_b;
 import vector from "Collections/Vector";
 import {createDirectory} from "files" under fs;
 import {sha_256, uuid_v4} from "Crypto" under crypto;
-import {info, debug} from "../flat_log" under log;
+import {info, debug, error} from "../flat_log" under log;
+import {getEnvVar} from "../dotenv" under env;
+import string from "String";
 import Error from "Utils/Error";
 
 // --- Gate constants -------------------------------------------------------
@@ -86,7 +88,7 @@ private async fn getDBState() -> StateHandle! {
     return handle;
   };
 
-  const adr database_path = "/var/lib/docker/aflat-db/keys.db";
+  const string database_path = env.getEnvVar("AFLAT_DB_PATH").or("/var/lib/docker/aflat-db/keys.db");
   // aflat_db does not create the database file's parent directory, and
   // on a fresh Fly volume it does not exist yet — the first key
   // operation would fail there. Ensure it here instead of relying on a
@@ -94,15 +96,15 @@ private async fn getDBState() -> StateHandle! {
   // already-existing directory as success, so the `!` surfaces only
   // genuine mkdir failures, at the point of failure rather than as a
   // downstream database-open error.
-  let database_path_str = new uni_string(database_path);
+  let database_path_str = new uni_string(database_path.cstr());
   let database_dir = parentDirectory(database_path_str);
   if database_dir.len() > 0 {
     let __dir = (fs.createDirectory(database_dir.cstr()))!;
   };
   let state = new DatabaseState();
-  let opened = await d_b.openDatabase(database_path);
+  let opened = await d_b.openDatabase(database_path.cstr());
   if opened.isErr() {
-    let created = (await d_b.createDatabase(database_path))!;
+    let created = (await d_b.createDatabase(database_path.cstr()))!;
     state.set($created);
   } else {
     let database = opened!;

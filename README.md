@@ -7,6 +7,11 @@ This project was generated with the AFlat toolchain. Use the commands below to b
 - `aflat run` - build and execute the resulting binary.
 - `aflat test` - build and run the configured test target.
 
+The API key database path can be set with `AFLAT_DB_PATH` in the process
+environment or `.env`. The process environment takes precedence. When unset,
+the path defaults to `/var/lib/docker/aflat-db/keys.db`. For local development,
+for example, set `AFLAT_DB_PATH=/tmp/aflat-test-keys.db` in `.env`.
+
 ## Sandbox Image Workflow
 The runtime pulls the sandbox Docker image during startup. `AFLAT_TAG` wins
 when set and resolves to `deforestt/aflat-sandbox:<tag>`; otherwise the app
