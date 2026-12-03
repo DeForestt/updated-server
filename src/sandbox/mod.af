@@ -430,6 +430,10 @@ export fn startSandboxImagePreparation() {
 };
 
 export fn isSandboxImageReady() -> bool {
+	const string image = resolveDockerImage();
+	if !isSandboxImageAvailable(image) {
+		return false;
+	};
 	const string statusPath = imageStatusPath();
 	match readFileContents(statusPath) {
 		Ok(contents) => {
@@ -451,6 +455,13 @@ export fn sandboxImageStatus() -> string {
 		Ok(contents) => {
 			const string status = contents.trim('\n');
 			if status.len() > 0 {
+				if status == "preparing" {
+					const string image = resolveDockerImage();
+					if isSandboxImageAvailable(image) {
+						writeImageStatus("ready");
+						return new string("ready");
+					};
+				};
 				return status.copy();
 			};
 		},
