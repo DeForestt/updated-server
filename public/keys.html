@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Generate an API key for the AFlat sandbox API. Keys unlock POST /sandbox/run, expire in 90 days, and are shown only once." />
+    <script>
+      (function () {
+        var saved = null;
+        try { saved = localStorage.getItem("aflat-theme"); } catch (e) {}
+        var theme = saved || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+      })();
+    </script>
+    <title>AFlat API Keys</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="page keys-page">
+      <nav class="top-nav">
+        <a class="nav-brand" href="/"><span class="brand-note">A♭</span>AFlat</a>
+        <div class="nav-links">
+          <a class="nav-link" href="/">Home</a>
+          <a class="nav-link" href="/tutorial">Tutorial</a>
+          <a class="nav-link" href="/examples">Examples</a>
+          <a class="nav-link" href="/sandbox">Sandbox</a>
+          <a class="nav-link active" href="/keys">API Keys</a>
+          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark mode">☾</button>
+        </div>
+      </nav>
+      <header class="hero">
+        <div class="hero-content">
+          <p class="eyebrow">Sandbox API</p>
+          <h1>Get an API key</h1>
+          <p class="lead">
+            An API key unlocks the sandbox API: send AFlat programs to
+            <code>POST /sandbox/run</code> with your key in the
+            <code>X-API-Key</code> header and get the run output back as JSON.
+          </p>
+          <p class="powered">
+            Keys expire 90 days after they are generated and are limited to 60 runs per
+            hour and 500 runs per day. A key is shown only once, when it is generated —
+            the site stores only a hash of it, so a lost key cannot be recovered.
+            Generate a fresh one instead.
+          </p>
+          <p class="powered">
+            We have put this behind authentication so that we can utilize AFlat's
+            dogfooded database in this demo.
+          </p>
+        </div>
+      </header>
+
+      <section class="panel keys-panel">
+        <div class="keys-intro">
+          <h2>Generate a key</h2>
+          <p>
+            Give the key an optional label so you can recognize it later, then press
+            Generate. Copy the key somewhere safe before you leave this page — it will
+            not be shown again.
+          </p>
+        </div>
+        <form class="keys-form" id="keys-form">
+          <label for="keys-label">Label (optional)</label>
+          <input id="keys-label" name="label" type="text" maxlength="120" placeholder="e.g. my laptop" autocomplete="off" />
+          <div class="keys-actions">
+            <button class="pill" id="keys-generate" type="submit">Generate key</button>
+          </div>
+        </form>
+        <div class="keys-result" id="keys-result" hidden>
+          <div class="output-header">
+            <h3>Your API key</h3>
+            <span class="output-status" id="keys-status">Save it now</span>
+          </div>
+          <div class="keys-key-row">
+            <code class="keys-key" id="keys-key"></code>
+            <button class="ghost" id="keys-copy" type="button">Copy</button>
+          </div>
+          <p class="keys-warning">
+            This key is shown only once. If you lose it, come back and generate a new one.
+            It is also saved in a cookie in this browser, so the sandbox can run code
+            right away — no pasting needed.
+          </p>
+          <p class="keys-usage">
+            Use it like:
+            <code>curl -H "X-API-Key: YOUR_KEY" -H "Content-Type: application/json" -d '{"src":"..."}' https://aflat.app/sandbox/run</code>
+          </p>
+        </div>
+        <div class="keys-error" id="keys-error" hidden>
+          <strong>Could not generate a key</strong>
+          <span id="keys-error-detail">Something went wrong. Try again in a moment.</span>
+        </div>
+      </section>
+
+      <section class="panel keys-underhood">
+        <div class="panel-header">
+          <h2>What's under the hood</h2>
+          <p>The gate in front of the sandbox exercises a good slice of the language and the standard library:</p>
+        </div>
+        <ul>
+          <li><strong>aflat_db</strong> — the key hashes live in AFlat's own dogfooded database: issuance, lookup, expiry, and rate-limit counters.</li>
+          <li><strong>SHA-256</strong> — from the stdlib Crypto library; that's what the stored hashes are made with.</li>
+        </ul>
+      </section>
+
+      <footer>
+        AFlat · API Keys — one key per caller, shown once, expires in 90 days
+      </footer>
+    </div>
+    <script defer src="/keys.js"></script>
+  </body>
+</html>

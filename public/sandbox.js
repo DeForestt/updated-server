@@ -8,6 +8,7 @@ const sandbox = (() => {
   const readiness = document.getElementById("sandbox-readiness");
   const readinessTitle = document.getElementById("sandbox-readiness-title");
   const readinessDetail = document.getElementById("sandbox-readiness-detail");
+  const keyHint = document.getElementById("sandbox-key-hint");
   let sandboxReady = false;
 
   const samples = {
@@ -267,6 +268,29 @@ async fn main() -> int {
     src: source,
   });
 
+  // The /keys page stores the visitor's api key in this cookie when it
+  // mints one; runs attach it as the X-API-Key header automatically.
+  const readApiKey = () => {
+    const match = document.cookie.match(/(?:^|;\s*)aflat_api_key=([^;]*)/);
+    if (!match) return "";
+    try {
+      return decodeURIComponent(match[1]);
+    } catch (e) {
+      return match[1];
+    }
+  };
+
+  const showKeyHint = () => {
+    if (keyHint) keyHint.hidden = false;
+  };
+
+  const hideKeyHint = () => {
+    if (keyHint) keyHint.hidden = true;
+  };
+
+  const keyPointerText =
+    "Runs are gated by a free API key. Get one at /keys — this browser will remember it, and your runs will just work.";
+
   const readResponsePayload = async (response) => {
     const contentType = response.headers?.get("content-type") || "";
     if (contentType.includes("application/json")) {
@@ -299,19 +323,38 @@ async fn main() -> int {
       return;
     }
 
+    const apiKey = readApiKey();
+    if (!apiKey) {
+      showKeyHint();
+      setStatus("API key needed", "error");
+      setOutput(keyPointerText);
+      return;
+    }
+
     try {
       runButton.disabled = true;
       setStatus("Running...", "pending");
       setOutput("Building project inside Docker...");
 
+      const headers = { "Content-Type": "application/json" };
+      if (apiKey) headers["X-API-Key"] = apiKey;
+
       const response = await fetch("/sandbox/run", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify(buildSandboxPayload(source))
       });
 
+      if (response.status === 401) {
+        showKeyHint();
+        setStatus("API key needed", "error");
+        setOutput(keyPointerText);
+        return;
+      }
+
       const text = await readResponsePayload(response);
       if (response.ok) {
+        hideKeyHint();
         setStatus("Completed", "success");
         setOutput(text);
       } else {
@@ -381,6 +424,10 @@ async fn main() -> int {
       event.preventDefault();
       run();
     });
+  }
+
+  if (!readApiKey()) {
+    showKeyHint();
   }
 
   setReadiness(false, "Checking Docker image readiness...", "pending");

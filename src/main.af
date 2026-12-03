@@ -15,13 +15,15 @@ import option from "Utils/option";
 import {Some, None, optionWrapper} from "Utils/option" under opt;
 import {methodToString} from "HTTP" under http;
 import Content from "Web/Content";
-import Index from "./UI/Index";
+import IndexPage from "./UI/Index";
 import Tutorial from "./UI/Tutorial";
 import Examples from "./UI/Examples";
 import IndexJS from "./UI/Assets/IndexJS";
 import Styles from "./UI/Assets/Styles";
 import SandboxPage from "./UI/Sandbox";
 import SandboxJS from "./UI/Assets/SandboxJS";
+import KeysPage from "./UI/Keys";
+import KeysJS from "./UI/Assets/KeysJS";
 import {runAflat, isSandboxImageReady, isSandboxImageReportedReady, sandboxImageName, sandboxImageStatus, startSandboxImagePreparation} from "./sandbox" under sandbox;
 import Box from "Memory";
 import {wrap}from "Memory" under box;
@@ -30,6 +32,24 @@ import {parse}from "JSON/Parse" under parser;
 import {Object, String, Number, Boolean, List}from "JSON" under json;
 import {wrap}from "Memory" under box;
 import {getEnvVar} from "./dotenv" under env;
+import {issueKey} from "./data" under db;
+import {hooks, errorResponse} from "./auth" under auth;
+import vector from "Collections/Vector";
+
+// Header reads go through the stdlib's HTTPMessage.getHeader, which
+// canonicalizes the name (lowercase, surrounding whitespace stripped)
+// and returns Some(value) when the request carries the header, None
+// when it does not. Callers pass the bare name, e.g. "x-api-key".
+
+fn jsonErrorResponse(const adr status, const adr statusText, const adr message) -> HTTPResponse {
+	mutable string body = "{\"error\":\"";
+	const string msg = new string(message);
+	body = body + msg;
+	body = body + "\"}";
+	let resp = new HTTPResponse(body.cstr(), status, statusText);
+	resp.addHeader("Content-Type", "application/json; charset=utf-8");
+	return resp;
+};
 
 class TutorialStep signs Content {
 	fn init(const string filePath) {
@@ -52,6 +72,10 @@ class AflatServer signs Server {
 			}
 		};
 		return val;
+	};
+
+	fn apiKeyGate() -> unordered_map::<adr, adr> : Middleware {
+		return auth.hooks();
 	};
 
 	fn addContentLength() : Middleware {
@@ -99,6 +123,22 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
+	fn keysScript() : GET("/keys.js") {
+		KeysJS script = new KeysJS();
+		let rendered = script.render();
+		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
+		resp.addHeader("Content-Type", "application/javascript");
+		return res.accept($resp);
+	};
+
+	fn keysPage() : GET("/keys") {
+		KeysPage page = new KeysPage();
+		let rendered = page.render();
+		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
+		resp.addHeader("Content-Type", "text/html");
+		return res.accept($resp);
+	};
+
 	fn sandboxReady() : GET("/sandbox/ready") {
 		const string status = sandbox.sandboxImageStatus();
 		const bool ready = sandbox.isSandboxImageReportedReady();
@@ -119,7 +159,12 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn runSandbox(HTTPMessage req) -> HTTPResponse! : POST("/sandbox/run") {
+	fn runSandbox(HTTPMessage req) -> HTTPResponse! : POST("/sandbox/run", [`AUTH`, `LOG`]) {
+		match auth.errorResponse(req) {
+			Some(&&response) => return res.accept($response),
+			None => {}
+		};
+
 		if !sandbox.isSandboxImageReady() {
 			const string image = sandbox.sandboxImageName();
 			const string failure = `Sandbox image {image} is still preparing. Try again shortly.`;
@@ -183,6 +228,32 @@ class AflatServer signs Server {
 		return res.accept($v);
 	};
 
+  fn create_api_key(HTTPMessage msg) -> HTTPResponse! : POST("/api/keys") {
+		mutable string label = new string("unlabeled");
+		match parser.parse(msg.body) {
+			Ok(obj) => {
+				match obj.get("label") {
+					Some(val) => {
+						match val.asString() {
+							Ok(s) => { label = s; },
+							Err(_) => {}
+						};
+					},
+					None => {}
+				};
+			},
+			Err(_) => {}
+		};
+
+		let raw = (run db.issueKey(uni_string(label.cstr())))!;
+		mutable string body = "{\"key\":\"";
+		const string keyText = new string(raw.cstr());
+		body = body + keyText;
+		body = body + "\"}";
+		let resp = new HTTPResponse(body.cstr(), "201", "Created");
+		resp.addHeader("Content-Type", "application/json; charset=utf-8");
+		return res.accept($resp);
+  };
 
 	fn tutorialStep(HTTPMessage msg, ? string stepId) : GET("/tutorial/steps/:*") {
 		if stepId.isNone() {
@@ -231,7 +302,7 @@ class AflatServer signs Server {
 	};
 
 	fn index() : GET("/") {
-		Index home = new Index();
+		IndexPage home = new IndexPage();
 		let rendered = home.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
 		resp.addHeader("Content-Type", "text/html");
