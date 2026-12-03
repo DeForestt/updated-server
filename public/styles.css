@@ -77,6 +77,13 @@
   box-sizing: border-box;
 }
 
+/* The hidden attribute always wins: class rules that set display
+   (e.g. .keys-error, .sandbox-key-hint) must not resurrect elements
+   their pages ship hidden and their scripts toggle. */
+[hidden] {
+  display: none !important;
+}
+
 ::selection {
   background: var(--accent);
   color: var(--on-accent);
