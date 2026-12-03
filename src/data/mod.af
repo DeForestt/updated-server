@@ -11,6 +11,7 @@ import {Int, Text, Bool, Long} from "../aflat_db/Schemas/Types" under db_type;
 import Row from "../aflat_db/Row";
 import {createDatabase, openDatabase} from "../aflat_db" under d_b;
 import vector from "Collections/Vector";
+import {createDirectory} from "files" under fs;
 import {sha_256, uuid_v4} from "Crypto" under crypto;
 import {info, debug} from "../flat_log" under log;
 
@@ -59,6 +60,24 @@ class StateHandle {
   };
 };
 
+// Parent directory of a file path: everything before the last '/'.
+// Returns an empty string when the path has no parent component.
+private fn parentDirectory(immutable uni_string path) -> uni_string {
+  mutable i32 lastSlash = -1;
+  for i32 i = 0; i < path.len(); i++ {
+    if path.at(i) == '/' {
+      lastSlash = i;
+    };
+  };
+  if lastSlash < 0 {
+    return new uni_string("");
+  };
+  if lastSlash == 0 {
+    return new uni_string("/");
+  };
+  return path.subString(0, lastSlash);
+};
+
 private async fn getDBState() -> StateHandle! {
   if db_state != NULL {
     let handle = new StateHandle();
@@ -67,6 +86,18 @@ private async fn getDBState() -> StateHandle! {
   };
 
   const adr database_path = "/var/lib/docker/aflat-db/keys.db";
+  // aflat_db does not create the database file's parent directory, and
+  // on a fresh Fly volume it does not exist yet — the first key
+  // operation would fail there. Ensure it here instead of relying on a
+  // manual step on the machine. createDirectory treats an
+  // already-existing directory as success, so the `!` surfaces only
+  // genuine mkdir failures, at the point of failure rather than as a
+  // downstream database-open error.
+  let database_path_str = new uni_string(database_path);
+  let database_dir = parentDirectory(database_path_str);
+  if database_dir.len() > 0 {
+    let __dir = (fs.createDirectory(database_dir.cstr()))!;
+  };
   let state = new DatabaseState();
   let opened = await d_b.openDatabase(database_path);
   if opened.isErr() {
