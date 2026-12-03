@@ -9,7 +9,7 @@ import HTTPMessage, HTTPResponse, NotImplementedError, NotFoundError from "HTTP"
 import result from "Utils/result";
 import {accept, reject, resultWrapper} from "Utils/result" under res;
 import GET, POST, PUT, DELETE from "HTTP/Endpoints";
-import {info, warning} from "./flat_log" under log;
+import {info, debug, warning} from "./flat_log" under log;
 import unordered_map from "Collections/unordered_map";
 import option from "Utils/option";
 import {Some, None, optionWrapper} from "Utils/option" under opt;
@@ -172,6 +172,7 @@ class AflatServer signs Server {
 			pending.addHeader("Content-Type", "text/plain; charset=utf-8");
 			return res.accept($pending);
 		};
+		log.debug("Successfully authenticated; starting sandbox request");
 
 		let obj = match parser.parse(req.body) {
 			Ok(val) => val,
