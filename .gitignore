@@ -4,6 +4,10 @@
 /.cache/
 /head/
 
+# Pyragify
+/config.yaml
+/pyragify-output/
+
 # Local AFlat dependencies
 /src/aflat_db/
 /src/dotenv/
