@@ -54,14 +54,14 @@
         <div class="keys-intro">
           <h2>Generate a key</h2>
           <p>
-            Give the key an optional label so you can recognize it later, then press
-            Generate. Copy the key somewhere safe before you leave this page — it will
-            not be shown again.
+            Give the key a label so you can recognize it later, then press
+            Generate. Every key needs one. Copy the key somewhere safe before you
+            leave this page — it will not be shown again.
           </p>
         </div>
         <form class="keys-form" id="keys-form">
-          <label for="keys-label">Label (optional)</label>
-          <input id="keys-label" name="label" type="text" maxlength="120" placeholder="e.g. my laptop" autocomplete="off" />
+          <label for="keys-label">Label (required)</label>
+          <input id="keys-label" name="label" type="text" maxlength="120" placeholder="e.g. my laptop" autocomplete="off" required />
           <div class="keys-actions">
             <button class="pill" id="keys-generate" type="submit">Generate key</button>
           </div>

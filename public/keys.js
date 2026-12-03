@@ -44,8 +44,11 @@ const keys = (() => {
   const generate = async () => {
     if (!generateButton) return;
     const label = labelInput ? labelInput.value.trim() : "";
-    const payload = {};
-    if (label) payload.label = label;
+    if (!label) {
+      showError("Give your key a label first — every key needs one so you can recognize it later.");
+      return;
+    }
+    const payload = { label };
 
     try {
       generateButton.disabled = true;

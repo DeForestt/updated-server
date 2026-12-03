@@ -229,23 +229,56 @@ class AflatServer signs Server {
 	};
 
   fn create_api_key(HTTPMessage msg) -> HTTPResponse! : POST("/api/keys") {
-		mutable string label = new string("unlabeled");
+		// The label is required -- it is how the key is identified
+		// later, and issueKey has always expected a real one. Presence
+		// is established through asObject() + map.get(), never
+		// JSON.get(): JSON.get() returns NULL for a missing key, and
+		// on the current toolchain that NULL return faults inside
+		// optionWrapper before the caller can react (finding #23),
+		// so a rejection built on get() would segfault instead of
+		// answering 400. map.get() itself never returns NULL -- its
+		// miss is an explicit opt.None -- so every step below is
+		// safe on the live toolchain.
+		mutable bool hasLabel = false;
+		mutable string labelText = new string("");
 		match parser.parse(msg.body) {
 			Ok(obj) => {
-				match obj.get("label") {
-					Some(val) => {
-						match val.asString() {
-							Ok(s) => { label = s; },
-							Err(_) => {}
+				match obj.asObject() {
+					Ok(map) => {
+						match map.get("label") {
+							Some(entryBox) => {
+								const any borrowed = entryBox.get();
+								const adr rawText = borrowed$adr;
+								const loan JSON entry = rawText$JSON;
+								match entry.asString() {
+									Ok(s) => { hasLabel = true; labelText = new string(s); },
+									Err(_) => {}
+								};
+							},
+							None => {}
 						};
 					},
-					None => {}
+					Err(_) => {}
 				};
 			},
 			Err(_) => {}
 		};
 
-		let raw = (run db.issueKey(uni_string(label.cstr())))!;
+		mutable bool labelOk = false;
+		if hasLabel {
+			const uni_string candidate = uni_string(labelText.cstr());
+			for int i = 0; i < candidate.len(); i++ {
+				const char c = candidate.at(i);
+				if (c != ' ') & (c != '\t') & (c != '\n') & (c != '\r') {
+					labelOk = true;
+				};
+			};
+		};
+		if !labelOk {
+			return res.accept(jsonErrorResponse("400", "Bad Request", "label is required"));
+		};
+
+		let raw = (run db.issueKey(uni_string(labelText.cstr())))!;
 		mutable string body = "{\"key\":\"";
 		const string keyText = new string(raw.cstr());
 		body = body + keyText;
