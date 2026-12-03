@@ -22,6 +22,8 @@ import IndexJS from "./UI/Assets/IndexJS";
 import Styles from "./UI/Assets/Styles";
 import SandboxPage from "./UI/Sandbox";
 import SandboxJS from "./UI/Assets/SandboxJS";
+import KeysPage from "./UI/Keys";
+import KeysJS from "./UI/Assets/KeysJS";
 import {runAflat, isSandboxImageReady, isSandboxImageReportedReady, sandboxImageName, sandboxImageStatus, startSandboxImagePreparation} from "./sandbox" under sandbox;
 import Box from "Memory";
 import {wrap}from "Memory" under box;
@@ -31,7 +33,7 @@ import {Object, String, Number, Boolean, List}from "JSON" under json;
 import {wrap}from "Memory" under box;
 import {getEnvVar} from "./dotenv" under env;
 import {issueKey} from "./data" under db;
-import {hooks} from "./auth" under auth;
+import {hooks, errorResponse} from "./auth" under auth;
 import vector from "Collections/Vector";
 
 // Header reads go through the stdlib's HTTPMessage.getHeader, which
@@ -121,6 +123,22 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
+	fn keysScript() : GET("/keys.js") {
+		KeysJS script = new KeysJS();
+		let rendered = script.render();
+		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
+		resp.addHeader("Content-Type", "application/javascript");
+		return res.accept($resp);
+	};
+
+	fn keysPage() : GET("/keys") {
+		KeysPage page = new KeysPage();
+		let rendered = page.render();
+		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
+		resp.addHeader("Content-Type", "text/html");
+		return res.accept($resp);
+	};
+
 	fn sandboxReady() : GET("/sandbox/ready") {
 		const string status = sandbox.sandboxImageStatus();
 		const bool ready = sandbox.isSandboxImageReportedReady();
@@ -143,7 +161,7 @@ class AflatServer signs Server {
 
 	fn runSandbox(HTTPMessage req) -> HTTPResponse! : POST("/sandbox/run", [`AUTH`, `LOG`]) {
 		match auth.errorResponse(req) {
-			Some(response) => return res.accept($response),
+			Some(&&response) => return res.accept($response),
 			None => {}
 		};
 
