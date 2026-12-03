@@ -14,6 +14,7 @@ import vector from "Collections/Vector";
 import {createDirectory} from "files" under fs;
 import {sha_256, uuid_v4} from "Crypto" under crypto;
 import {info, debug} from "../flat_log" under log;
+import Error from "Utils/Error";
 
 // --- Gate constants -------------------------------------------------------
 // Keys live this long from issuance; renewal means issuing a fresh key.
@@ -228,42 +229,14 @@ private fn boolAt(immutable Row row, usize i) -> bool {
 
 // --- Key checks --------------------------------------------------------------
 
-// Outcome of validateKey. status: 0 ok, 1 unknown, 2 revoked, 3 expired,
-// 4 rate limited. id is the row's RecordId when the key was found.
-unique class KeyCheck {
-  mutable i32 status = 0;
-  mutable RecordId id = NULL;
+union AuthState {
+  Okay(RecordId),
+  Unkown,
+  Revoked,
+  Expired,
+  Limited,
+  Err(Error)
 
-  fn init(i32 status) -> Self {
-    my.status = status;
-    return my;
-  };
-
-  fn init(i32 status, RecordId &&id) -> Self {
-    my.status = status;
-    my.id = $id;
-    return my;
-  };
-
-  fn isOk() -> bool {
-    return my.status == 0;
-  };
-
-  fn isUnknown() -> bool {
-    return my.status == 1;
-  };
-
-  fn isRevoked() -> bool {
-    return my.status == 2;
-  };
-
-  fn isExpired() -> bool {
-    return my.status == 3;
-  };
-
-  fn isLimited() -> bool {
-    return my.status == 4;
-  };
 };
 
 // Issue a fresh key with the given label. The raw key is returned exactly
@@ -299,46 +272,33 @@ export async fn issueKey(immutable uni_string label) -> uni_string! {
 // Look a presented raw key up by its hash and classify it. Rate limits are
 // evaluated against the current windows but nothing is recorded here;
 // call recordUse once the run is admitted.
-export async fn validateKey(immutable uni_string raw) -> KeyCheck! {
-  let table = (await getApiKeyTable())!;
+export async fn validateKey(immutable uni_string raw) -> AuthState {
+  let table = match (await getApiKeyTable()) {
+    Ok(v) => resolve v,
+    Err(e) => return new AuthState->Err(e.snapshot())
+  };
   let hash = crypto.sha_256(raw);
 
-  mutable RecordId foundId = NULL;
   let hashCopy = hash.clone();
   let keyValue = db_value.Text($hashCopy);
   let indexName = `api_keys_by_hash`;
-  let byIndex = await table.findByIndex(indexName, keyValue);
-  match byIndex {
-    Ok(&&id) => { foundId = $id; },
-    Err(_) => {}
+  let foundId = match (await table.findByIndex(indexName, keyValue)) {
+    Ok(&&v) => resolve v,
+    Err(_) => return new AuthState->Unkown()
   };
 
-  if foundId == NULL {
-    // Fallback for a table created before the hash index existed.
-    log.debug("keyHash index lookup failed; scanning api_keys");
-    foreach record in table.scan() {
-      if foundId == NULL {
-        let rowHash = textAt(record.row, 1);
-        if uniEquals(rowHash, hash) {
-          foundId = new RecordId(record.pageId, record.slotId);
-        };
-      };
-    };
+  let row = match (await table.getById(foundId)) {
+    Ok(v) => resolve v,
+    Err(e) => return new AuthState->Err(e.snapshot())
   };
-
-  if foundId == NULL {
-    return new KeyCheck(1);
-  };
-
-  let row = (await table.getById(foundId))!;
 
   if boolAt(row, 6) {
-    return new KeyCheck(2);
+    return new AuthState->Revoked();
   };
 
   const i64 now = nowMillis();
   if now > longAt(row, 4) {
-    return new KeyCheck(3);
+    return new AuthState->Expired();
   };
 
   mutable i32 hourCount = intAt(row, 8);
@@ -352,10 +312,10 @@ export async fn validateKey(immutable uni_string raw) -> KeyCheck! {
   };
 
   if (hourCount >= MAX_RUNS_PER_HOUR) | (dayCount >= MAX_RUNS_PER_DAY) {
-    return new KeyCheck(4);
+    return new AuthState->Limited();
   };
 
-  return new KeyCheck(0, $foundId);
+  return new AuthState->Okay($foundId);
 };
 
 // Record one admitted run against the key: lastUsed plus the hour/day
