@@ -343,10 +343,35 @@ fn writeRecordedImageDigest(const string digest) {
 	};
 };
 
+fn localImageId(const string image) -> string {
+	const string idPath = "./tmp/aflat-sandbox-local-id.txt";
+	ensureDirectory("./tmp");
+	const string command = `docker image inspect {image} 2>/dev/null | grep -m 1 '"Id":' | cut -d '"' -f 4 > {idPath}`;
+	sys.system(command.cstr());
+	return readTrimmedFile(idPath);
+};
+
+fn removeSupersededSandboxImage(const string image, const string previousId) {
+	if previousId.len() > 0 {
+		const string currentId = localImageId(image);
+		if currentId.len() > 0 {
+			if !(currentId == previousId) {
+				log.info(`Removing superseded sandbox image {previousId}`);
+				const string removeCmd = `docker image rm {previousId} > /dev/null 2>&1 || true`;
+				sys.system(removeCmd.cstr());
+			};
+		};
+	};
+	const string pruneCmd = "docker image prune -f > /dev/null 2>&1 || true";
+	sys.system(pruneCmd.cstr());
+};
+
 fn pullSandboxImage(const string image) -> bool {
+	const string previousId = localImageId(image);
 	const string pullCmd = `if command -v ionice >/dev/null 2>&1; then ionice -c3 nice -n 19 docker pull {image}; else nice -n 19 docker pull {image}; fi`;
 	if sys.system(pullCmd.cstr()) == 0 {
 		cleanupOldSandboxImages(image);
+		removeSupersededSandboxImage(image, previousId);
 		return true;
 	};
 	return false;

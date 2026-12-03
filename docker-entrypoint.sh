@@ -48,6 +48,7 @@ pull_sandbox_image() {
 mark_sandbox_ready() {
   docker image tag "$SANDBOX_IMAGE" "${SANDBOX_IMAGE%:*}:cached"
   cleanup_old_sandbox_images
+  docker image prune -f >/dev/null 2>&1 || true
   echo "ready" > /project/tmp/aflat-sandbox-image.status
   echo "Sandbox image is ready"
 }
@@ -66,6 +67,86 @@ start_dockerd() {
 
   echo "Docker daemon failed to start" >&2
   wait "$pid"
+}
+
+reconcile_vfs_layer_dirs() {
+  local vfs_dir="/var/lib/docker/vfs/dir"
+  local layerdb="/var/lib/docker/image/vfs/layerdb"
+
+  if [[ ! -d "$vfs_dir" ]]; then
+    return
+  fi
+
+  # Stopped containers are Docker's to remove; let it, before judging which
+  # layer directories are unreferenced. If anything is still around after
+  # that, do not sweep underneath it.
+  docker container prune -f >/dev/null 2>&1 || true
+  if [[ -n "$(docker ps -aq 2>/dev/null)" ]]; then
+    echo "Skipping sandbox layer reconciliation: containers still exist" >&2
+    return
+  fi
+
+  if [[ ! -d "$layerdb" ]]; then
+    echo "Skipping sandbox layer reconciliation: no layerdb at $layerdb" >&2
+    return
+  fi
+
+  # The daemon records the on-disk directory name of every layer it tracks
+  # in the layerdb: image layers under sha256/<chain-id>/cache-id, container
+  # layers under mounts/<id>/cache-id. A directory under vfs/dir whose name
+  # is neither a recorded cache-id nor a chain-id belongs to no image Docker
+  # knows about -- debris from an operation that died before it registered
+  # (or after it unregistered) its layer. Docker's own prune cannot see it:
+  # in the Dec 3 incident the volume held 9.8G of these while
+  # `docker system prune -af` reclaimed 0B.
+  local referenced image_layer_refs cache_file
+  referenced=$(mktemp)
+  image_layer_refs=$(mktemp)
+  {
+    ls "$layerdb/sha256" 2>/dev/null
+    for cache_file in "$layerdb/sha256"/*/cache-id; do
+      if [[ -f "$cache_file" ]]; then
+        cat "$cache_file"
+        echo
+      fi
+    done
+  } | sort -u >"$image_layer_refs" || true
+  {
+    cat "$image_layer_refs"
+    for cache_file in "$layerdb/mounts"/*/cache-id; do
+      if [[ -f "$cache_file" ]]; then
+        cat "$cache_file"
+        echo
+      fi
+    done
+  } | sort -u >"$referenced" || true
+
+  local image_count
+  image_count=$(docker image ls -q 2>/dev/null | wc -l) || image_count=0
+  if [[ ! -s "$image_layer_refs" && "$image_count" -gt 0 ]]; then
+    echo "Skipping sandbox layer reconciliation: could not enumerate referenced image layers but $image_count image(s) exist" >&2
+    rm -f "$referenced" "$image_layer_refs"
+    return
+  fi
+
+  local removed=0 reclaimed=0 entry name size
+  for entry in "$vfs_dir"/*; do
+    [[ -d "$entry" ]] || continue
+    name=$(basename "$entry")
+    if grep -qx "$name" "$referenced"; then
+      continue
+    fi
+    size=$(du -sb "$entry" 2>/dev/null | cut -f1) || size=""
+    if rm -rf "$entry"; then
+      removed=$((removed + 1))
+      reclaimed=$((reclaimed + ${size:-0}))
+    fi
+  done
+  rm -f "$referenced" "$image_layer_refs"
+
+  if [[ "$removed" -gt 0 ]]; then
+    echo "Reclaimed $reclaimed bytes from $removed orphaned layer directorie(s) under $vfs_dir"
+  fi
 }
 
 ensure_sandbox_image_async() {
@@ -112,5 +193,8 @@ ensure_sandbox_image_async() {
 
 start_dockerd
 cd /project
+echo "Docker volume state at startup:"
+df -h /var/lib/docker || true
+reconcile_vfs_layer_dirs
 ensure_sandbox_image_async
 exec ./bin/a.out "$@" </dev/null
