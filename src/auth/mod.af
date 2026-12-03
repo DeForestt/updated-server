@@ -13,7 +13,7 @@ import {Object, String} from "JSON" under json;
 import {wrap} from "Memory" under box;
 import {methodToString} from "HTTP" under http;
 import {validateKey, recordUse} from "../data" under db;
-import {info} from "../flat_log" under log;
+import {info, debug, error} from "../flat_log" under log;
 
 // Metadata-driven gate middleware.
 //
@@ -94,15 +94,18 @@ fn authBefore(const Server server, const HTTPMessage message, const vector::<uni
 
 	match (run db.validateKey(raw)) {
 		Okay(id) => {
-			match run db.recordUse(id) {
+			log.debug(`Recording usage for record ID: {id.pageId}:{id.slotId}`);
+			match run db.recordUse(id.clone()) {
 				Ok(_) => {
+					log.debug("API key usage recorded");
 					stamp(message, "auth.ok", "true");
 					const uni_string keyId = `{id.pageId}:{id.slotId}`;
 					const string keyIdText = keyId.to_string();
 					stamp(message, "auth.keyId", keyIdText.cstr());
 				},
-				Err(_) => {
-					stampError(message, "500", "Internal Server Error", "api key validation failed");
+				Err(e) => {
+					log.error(`{e}`);
+					stampError(message, "500", "Internal Server Error", "api key usage recording failed");
 				}
 			};
 		},

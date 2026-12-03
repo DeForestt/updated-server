@@ -285,13 +285,21 @@ export async fn validateKey(immutable uni_string raw) -> AuthState {
   let keyValue = db_value.Text($hashCopy);
   let indexName = `api_keys_by_hash`;
   let foundId = match (await table.findByIndex(indexName, keyValue)) {
-    Ok(&&v) => resolve v,
-    Err(_) => return new AuthState->Unkown()
+    // Keep an owned ID after the temporary index lookup result is released.
+    Ok(v) => resolve v.clone(),
+    Err(_) => {
+      log.debug("Failed to find hash with index");
+      return new AuthState->Unkown();
+    }
   };
 
+  log.debug(`Found record ID: {foundId.pageId}:{foundId.slotId}`);
   let row = match (await table.getById(foundId)) {
     Ok(v) => resolve v,
-    Err(e) => return new AuthState->Err(e.snapshot())
+    Err(e) => {
+      log.error(`Record ID did not resolve to a row: {e}`);
+      return new AuthState->Err(e.snapshot())
+    }
   };
 
   if boolAt(row, 6) {
@@ -317,14 +325,18 @@ export async fn validateKey(immutable uni_string raw) -> AuthState {
     return new AuthState->Limited();
   };
 
+  log.debug(`Key validated for record ID: {foundId.pageId}:{foundId.slotId}`);
   return new AuthState->Okay($foundId);
 };
 
 // Record one admitted run against the key: lastUsed plus the hour/day
 // counters, rolling each window over when it has elapsed.
 export async fn recordUse(immutable RecordId id) -> bool! {
+  log.debug(`Loading API key table for usage: {id.pageId}:{id.slotId}`);
   let table = (await getApiKeyTable())!;
+  log.debug(`Reading API key for usage: {id.pageId}:{id.slotId}`);
   let row = (await table.getById(id))!;
+  log.debug("Preparing API key usage update");
   const i64 now = nowMillis();
 
   mutable i64 hourWindow = longAt(row, 7);
@@ -356,5 +368,8 @@ export async fn recordUse(immutable RecordId id) -> bool! {
     db_value.Long(dayWindow),
     db_value.Int(dayCount),
   ]);
-  return await table.update(id, updated);
+  log.debug(`Updating API key usage: {id.pageId}:{id.slotId}`);
+  let result = await table.update(id, updated);
+  log.debug("API key usage update finished");
+  return $result;
 };
