@@ -8,6 +8,9 @@ import uni_string from "uni_string";
 import vector from "Collections/Vector";
 import unordered_map from "Collections/unordered_map";
 import option from "Utils/option";
+import {Some, None, optionWrapper} from "Utils/option" under opt;
+import {Object, String} from "JSON" under json;
+import {wrap} from "Memory" under box;
 import {methodToString} from "HTTP" under http;
 import {validateKey, recordUse} from "../data" under db;
 import {info} from "../flat_log" under log;
@@ -52,6 +55,28 @@ private fn stampError(HTTPMessage message, const adr status, const adr statusTex
 	stamp(message, "auth.statusText", statusText);
 	stamp(message, "auth.error", error);
 	return;
+};
+
+export fn errorResponse(HTTPMessage message) -> option::<HTTPResponse> {
+	const uni_string statusKey = new uni_string("auth.status");
+	const uni_string statusTextKey = new uni_string("auth.statusText");
+	const uni_string errorKey = new uni_string("auth.error");
+	match message.metadata.get(statusKey) {
+		Some(code) => {
+			const string codeText = code.to_string();
+			const string statusText = message.metadata.get(statusTextKey).or(new uni_string("")).to_string();
+			const string error = message.metadata.get(errorKey).or(new uni_string("")).to_string();
+			let body = json.Object({
+				"error": box.wrap(json.String(error.cstr())),
+			});
+			const string serialized = body.stringify();
+			let response = new HTTPResponse(serialized.cstr(), codeText.cstr(), statusText.cstr());
+			response.addHeader("Content-Type", "application/json; charset=utf-8");
+			return opt.Some::<HTTPResponse>($response);
+		},
+		None => {}
+	};
+	return opt.None::<HTTPResponse>();
 };
 
 fn authBefore(const Server server, const HTTPMessage message, const vector::<uni_string> metadata) -> loan HTTPMessage {

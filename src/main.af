@@ -141,24 +141,9 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	// Endpoint policy tags for the sandbox run route: AUTH gates it
-	// behind a valid api key, LOG logs it (see src/auth). The tag
-	// vector is moved into the endpoint registration (aflat PR #678).
 	fn runSandbox(HTTPMessage req) -> HTTPResponse! : POST("/sandbox/run", [`AUTH`, `LOG`]) {
-		// The AUTH tag routes this request through the gate middleware
-		// (src/auth), which validates the api key and stamps the verdict
-		// into the request metadata. A rejection stamp is answered here;
-		// no stamp means the key validated (and its use is recorded).
-		const uni_string statusKey = new uni_string("auth.status");
-		const uni_string statusTextKey = new uni_string("auth.statusText");
-		const uni_string errorKey = new uni_string("auth.error");
-		match req.metadata.get(statusKey) {
-			Some(code) => {
-				const string codeText = code.to_string();
-				const string statusText = req.metadata.get(statusTextKey).or(new uni_string("")).to_string();
-				const string message = req.metadata.get(errorKey).or(new uni_string("")).to_string();
-				return res.accept(jsonErrorResponse(codeText.cstr(), statusText.cstr(), message.cstr()));
-			},
+		match auth.errorResponse(req) {
+			Some(response) => return res.accept($response),
 			None => {}
 		};
 
@@ -226,20 +211,6 @@ class AflatServer signs Server {
 	};
 
   fn create_api_key(HTTPMessage msg) -> HTTPResponse! : POST("/api/keys") {
-		mutable string adminExpected = new string("");
-		const string adminKeyName = new string("ADMIN_KEY");
-		match env.getEnvVar(adminKeyName) {
-			Some(v) => { adminExpected = v; },
-			None => {}
-		};
-		if adminExpected.len() == 0 {
-			return res.accept(jsonErrorResponse("503", "Service Unavailable", "key issuance is disabled"));
-		};
-		const string adminPresented = msg.getHeader("x-admin-key").or(new uni_string("")).to_string();
-		if !(adminPresented == adminExpected) {
-			return res.accept(jsonErrorResponse("401", "Unauthorized", "invalid admin key"));
-		};
-
 		mutable string label = new string("unlabeled");
 		match parser.parse(msg.body) {
 			Ok(obj) => {
