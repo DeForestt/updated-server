@@ -84,39 +84,20 @@ fn authBefore(const Server server, const HTTPMessage message, const vector::<uni
 		return message;
 	};
 
-	const option::<uni_string> presented = message.getHeader("x-api-key");
-	mutable uni_string raw = new uni_string("");
-	match presented {
-		Some(v) => { raw = v; },
-		None => {}
-	};
-	if raw.len() == 0 {
-		stampError(message, "401", "Unauthorized", "missing api key");
-		return message;
+	let raw = match message.getHeader("x-api-key") {
+		Some(v) => resolve v,
+		None => {
+      stampError(message, "401", "Unauthorized", "missing api key");
+		  return message;
+    }
 	};
 
-	match run db.validateKey(raw) {
-		Ok(check) => {
-			if check.isUnknown() {
-				stampError(message, "401", "Unauthorized", "invalid api key");
-				return message;
-			};
-			if check.isRevoked() {
-				stampError(message, "403", "Forbidden", "api key revoked");
-				return message;
-			};
-			if check.isExpired() {
-				stampError(message, "403", "Forbidden", "api key expired");
-				return message;
-			};
-			if check.isLimited() {
-				stampError(message, "429", "Too Many Requests", "api key rate limit exceeded");
-				return message;
-			};
-			match run db.recordUse(check.id) {
+	match (run db.validateKey(raw)) {
+		Okay(id) => {
+			match run db.recordUse(id) {
 				Ok(_) => {
 					stamp(message, "auth.ok", "true");
-					const uni_string keyId = `{check.id.pageId}:{check.id.slotId}`;
+					const uni_string keyId = `{id.pageId}:{id.slotId}`;
 					const string keyIdText = keyId.to_string();
 					stamp(message, "auth.keyId", keyIdText.cstr());
 				},
@@ -125,9 +106,11 @@ fn authBefore(const Server server, const HTTPMessage message, const vector::<uni
 				}
 			};
 		},
-		Err(_) => {
-			stampError(message, "500", "Internal Server Error", "api key validation failed");
-		}
+		Unkown => { stampError(message, "401", "Unauthorized", "invalid api key"); },
+		Revoked => { stampError(message, "403", "Forbidden", "api key revoked"); },
+		Expired => { stampError(message, "403", "Forbidden", "api key expired"); },
+		Limited => { stampError(message, "429", "Too Many Requests", "api key rate limit exceeded"); },
+		Err(_) => { stampError(message, "500", "Internal Server Error", "api key validation failed"); }
 	};
 	return message;
 };
