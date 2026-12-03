@@ -1,0 +1,199 @@
+openapi: 3.1.0
+info:
+  title: AFlat Sandbox API
+  version: '1.0.0'
+  description: |
+    HTTP interface exposed by the updated-server service. It serves reference documentation
+    pages for the AFlat language and provides a sandbox endpoint that compiles and runs
+    submitted AFlat source via an isolated Docker container. Use this spec for integrating
+    the service as a tool inside OpenAI agents.
+servers:
+  - url: https://aflat-web.fly.dev
+    description: Production deployment
+  - url: http://localhost:8080
+    description: Local development server (`aflat run`)
+paths:
+  /sandbox/run:
+    post:
+      operationId: runSandboxProgram
+      summary: Execute an AFlat program inside the sandbox
+      description: |
+        Compiles and runs an AFlat program in an isolated sandbox. Provide the program source
+        as a UTF-8 string. Successful requests return the captured stdout as JSON. Compilation
+        errors or runtime failures surface as 400 responses with a plain-text explanation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - src
+              properties:
+                src:
+                  type: string
+                  description: Entire AFlat source file to run; must not be empty.
+      responses:
+        '200':
+          description: Program ran successfully and stdout was captured.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  output:
+                    type: string
+                    description: Trimmed stdout emitted by the sandboxed program.
+        '400':
+          description: Malformed JSON, missing `src`, compilation failure, runtime error, or sandbox timeout.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '503':
+          description: Sandbox Docker image is still preparing.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          description: Unexpected server failure while preparing or invoking the sandbox.
+          content:
+            text/plain:
+              schema:
+                type: string
+  /sandbox/ready:
+    get:
+      operationId: getSandboxReadiness
+      summary: Check whether the sandbox Docker image is ready.
+      description: Returns the nonblocking readiness state used by the frontend before enabling sandbox controls.
+      responses:
+        '200':
+          description: Sandbox readiness state.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ready
+                  - status
+                  - image
+                properties:
+                  ready:
+                    type: boolean
+                    description: True when the configured Docker image is available locally.
+                  status:
+                    type: string
+                    enum:
+                      - preparing
+                      - ready
+                      - error
+                    description: Current image preparation state.
+                  image:
+                    type: string
+                    description: Docker image name being checked.
+  /tutorial/steps/{stepId}:
+    get:
+      operationId: fetchTutorialStep
+      summary: Retrieve a tutorial step snippet
+      description: |
+        Returns an HTML fragment for one of the documented AFlat tutorial steps. Valid step IDs
+        correspond to file names under `public/tutorial/steps` (e.g., `installation`, `loops`).
+      parameters:
+        - in: path
+          name: stepId
+          required: true
+          schema:
+            type: string
+          description: Tutorial identifier such as `installation`, `strings`, `loops`, etc.
+      responses:
+        '200':
+          description: Requested tutorial step rendered as HTML.
+          content:
+            text/html:
+              schema:
+                type: string
+        '404':
+          description: Unknown tutorial step.
+          content:
+            text/plain:
+              schema:
+                type: string
+  /:
+    get:
+      operationId: fetchHomePage
+      summary: Retrieve the welcome page
+      description: Returns the landing page that explains how to work with the updated-server project.
+      responses:
+        '200':
+          description: HTML for the welcome page.
+          content:
+            text/html:
+              schema:
+                type: string
+  /tutorial:
+    get:
+      operationId: fetchTutorialPage
+      summary: Retrieve the tutorial overview page.
+      responses:
+        '200':
+          description: Tutorial overview HTML.
+          content:
+            text/html:
+              schema:
+                type: string
+  /examples:
+    get:
+      operationId: fetchExamplesPage
+      summary: Retrieve the examples page.
+      responses:
+        '200':
+          description: Examples HTML page.
+          content:
+            text/html:
+              schema:
+                type: string
+  /sandbox:
+    get:
+      operationId: fetchSandboxPage
+      summary: Retrieve the interactive sandbox UI page.
+      responses:
+        '200':
+          description: Sandbox HTML page.
+          content:
+            text/html:
+              schema:
+                type: string
+  /index.js:
+    get:
+      operationId: fetchIndexScript
+      summary: Download the JavaScript bundle for the landing page.
+      responses:
+        '200':
+          description: JavaScript bundle.
+          content:
+            application/javascript:
+              schema:
+                type: string
+  /sandbox.js:
+    get:
+      operationId: fetchSandboxScript
+      summary: Download the JavaScript bundle backing the sandbox UI.
+      responses:
+        '200':
+          description: Sandbox JavaScript bundle.
+          content:
+            application/javascript:
+              schema:
+                type: string
+  /styles.css:
+    get:
+      operationId: fetchStylesheet
+      summary: Download the shared stylesheet for the UI.
+      responses:
+        '200':
+          description: Stylesheet.
+          content:
+            text/css:
+              schema:
+                type: string
