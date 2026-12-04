@@ -11,15 +11,17 @@ import option from "Utils/option";
 import {Some, None, optionWrapper} from "Utils/option" under opt;
 import {Object, String} from "JSON" under json;
 import {wrap} from "Memory" under box;
-import {methodToString} from "HTTP" under http;
 import {validateKey, recordUse} from "../data" under db;
-import {info, debug, error} from "../flat_log" under log;
+import {debug, error} from "../flat_log" under log;
 
 // Metadata-driven gate middleware.
 //
 // Endpoints declare policy as metadata tags (see the POST annotation in
-// main.af): `AUTH` means the request must carry a valid api key, `LOG`
-// means the request is logged. This middleware never short-circuits a
+// main.af): `AUTH` means the request must carry a valid api key.
+// Request logging is no longer this module's job: flat_log's Middleware
+// hooks (registered as logRequest in main.af) log endpoints that carry
+// one of flat_log's own tags (INFO/DEBUG/WARNING/ERROR/DYNAMIC).
+// This middleware never short-circuits a
 // request: beforeMeta validates and stamps the verdict into the
 // request's own metadata map, and the handler checks the stamp. The
 // stamp keys are:
@@ -118,16 +120,8 @@ fn authBefore(const Server server, const HTTPMessage message, const vector::<uni
 	return message;
 };
 
-fn authAfter(const Server server, const HTTPMessage message, const HTTPResponse response, const vector::<uni_string> metadata) -> loan HTTPResponse {
-	if hasTag(metadata, "LOG") {
-		log.info(`[{http.methodToString(message.method)}] {message.endpoint} {response.getStatusCode()}\n`);
-	};
-	return response;
-};
-
 export fn hooks() -> unordered_map::<adr, adr> {
 	const let map = new unordered_map::<adr, adr>();
 	map.set("beforeMeta", authBefore);
-	map.set("afterMeta", authAfter);
 	return map;
 };

@@ -11,8 +11,10 @@
 # Local AFlat dependencies
 /src/aflat_db/
 /src/dotenv/
+/src/flat_log/
 /aflat_db.aflat.cfg
 /dotenv.aflat.cfg
+/flat_log.aflat.cfg
 
 # Environment files
 .env
