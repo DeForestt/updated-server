@@ -10,6 +10,7 @@ import result from "Utils/result";
 import {accept, reject, resultWrapper} from "Utils/result" under res;
 import GET, POST, PUT, DELETE from "HTTP/Endpoints";
 import {info, debug, warning} from "./flat_log" under log;
+import {hooks, DYNAMIC, DEBUG} from "./flat_log/Middleware" under logger;
 import unordered_map from "Collections/unordered_map";
 import option from "Utils/option";
 import {Some, None, optionWrapper} from "Utils/option" under opt;
@@ -61,17 +62,7 @@ class TutorialStep signs Content {
 class AflatServer signs Server {
 
 	fn logRequest() -> unordered_map::<adr, adr> : Middleware {
-		unordered_map::<adr, adr> val = {
-			"before": fn (Server __s, HTTPMessage &&req) {
-				log.info(`[{http.methodToString(req.method)}] {req.endpoint}\n`);
-				return req;
-			},
-			"after": fn (Server __s, HTTPMessage __req, HTTPResponse &&r) {
-				log.info(`\t{r.getStatusCode()} {r.getStatusMessage()}\n`);
-				return r;
-			}
-		};
-		return val;
+		return logger.hooks();
 	};
 
 	fn apiKeyGate() -> unordered_map::<adr, adr> : Middleware {
@@ -90,7 +81,7 @@ class AflatServer signs Server {
     	return val;
     };
 
-	fn assetScript() : GET("/index.js") {
+	fn assetScript() : GET("/index.js", [logger.DEBUG()]) {
 		IndexJS script = new IndexJS();
 		let rendered = script.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
@@ -98,7 +89,7 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn assetStyles() : GET("/styles.css") {
+	fn assetStyles() : GET("/styles.css", [logger.DEBUG()]) {
 		Styles styles = new Styles();
 		let rendered = styles.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
@@ -106,7 +97,7 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn sandboxScript() : GET("/sandbox.js") {
+	fn sandboxScript() : GET("/sandbox.js", [logger.DEBUG()]) {
 		SandboxJS script = new SandboxJS();
 		let rendered = script.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
@@ -114,7 +105,7 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn sandboxPage() : GET("/sandbox") {
+	fn sandboxPage() : GET("/sandbox", [logger.DEBUG()]) {
 		SandboxPage page = new SandboxPage();
 		page.imageTag = sandbox.sandboxImageName();
 		let rendered = page.render();
@@ -123,7 +114,7 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn keysScript() : GET("/keys.js") {
+	fn keysScript() : GET("/keys.js", [logger.DEBUG()]) {
 		KeysJS script = new KeysJS();
 		let rendered = script.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
@@ -131,7 +122,7 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn keysPage() : GET("/keys") {
+	fn keysPage() : GET("/keys", [logger.DEBUG()]) {
 		KeysPage page = new KeysPage();
 		let rendered = page.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
@@ -159,7 +150,7 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn runSandbox(HTTPMessage req) -> HTTPResponse! : POST("/sandbox/run", [`AUTH`, `LOG`]) {
+	fn runSandbox(HTTPMessage req) -> HTTPResponse! : POST("/sandbox/run", [`AUTH`, logger.DYNAMIC()]) {
 		match auth.errorResponse(req) {
 			Some(&&response) => return res.accept($response),
 			None => {}
@@ -229,7 +220,7 @@ class AflatServer signs Server {
 		return res.accept($v);
 	};
 
-  fn create_api_key(HTTPMessage msg) -> HTTPResponse! : POST("/api/keys") {
+  fn create_api_key(HTTPMessage msg) -> HTTPResponse! : POST("/api/keys", [logger.DYNAMIC()]) {
 		// The label is required -- it is how the key is identified
 		// later, and issueKey has always expected a real one. Presence
 		// is established through asObject() + map.get(), never
@@ -289,7 +280,7 @@ class AflatServer signs Server {
 		return res.accept($resp);
   };
 
-	fn tutorialStep(HTTPMessage msg, ? string stepId) : GET("/tutorial/steps/:*") {
+	fn tutorialStep(HTTPMessage msg, ? string stepId) : GET("/tutorial/steps/:*", [logger.DEBUG()]) {
 		if stepId.isNone() {
 			const string body = new string("Step not found");
 			let resp = new HTTPResponse(body.cstr(), "404", "Not Found");
@@ -319,7 +310,7 @@ class AflatServer signs Server {
 		};
 	};
 
-	fn tutorial() : GET("/tutorial") {
+	fn tutorial() : GET("/tutorial", [logger.DEBUG()]) {
 		Tutorial page = new Tutorial();
 		let rendered = page.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
@@ -327,7 +318,7 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn examples() : GET("/examples") {
+	fn examples() : GET("/examples", [logger.DEBUG()]) {
 		Examples page = new Examples();
 		let rendered = page.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
@@ -335,7 +326,7 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn index() : GET("/") {
+	fn index() : GET("/", [logger.DEBUG()]) {
 		IndexPage home = new IndexPage();
 		let rendered = home.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
