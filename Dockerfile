@@ -35,7 +35,7 @@ EXPOSE 8080
 
 # Build the project with the prebuilt aflat (bin/ is gitignored, so a
 # clean checkout has no output directory — create it first)
-RUN mkdir -p bin && aflat build -N
+RUN mkdir -p bin && aflat build
 
 # Set the entry point to run the Aflat project
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
