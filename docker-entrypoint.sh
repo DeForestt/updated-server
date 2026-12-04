@@ -191,10 +191,22 @@ ensure_sandbox_image_async() {
   export SANDBOX_PULL_PID
 }
 
-start_dockerd
+# Start the web server immediately and let Docker startup happen behind it.
+# The server owns sandbox readiness: it writes "preparing" to the status file
+# at startup, runs its own background image preparation and refresh loop, and
+# /sandbox/ready reports the file's state, so pages can serve while dockerd,
+# the layer sweep, and the image smoke test are still running. Runs stay
+# gated on the same "ready" verdict as before; it just lands while the site
+# is already up instead of the site waiting on it. Before this reorder, a
+# cold wake took ~20s to bind the port while Fly's proxy gave up on the
+# waking request after ~8s of connection attempts.
+(
+  set +e
+  start_dockerd
+  echo "Docker volume state at startup:"
+  df -h /var/lib/docker || true
+  reconcile_vfs_layer_dirs
+  ensure_sandbox_image_async
+) &
 cd /project
-echo "Docker volume state at startup:"
-df -h /var/lib/docker || true
-reconcile_vfs_layer_dirs
-ensure_sandbox_image_async
 exec ./bin/a.out "$@" </dev/null
