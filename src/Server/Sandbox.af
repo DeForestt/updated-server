@@ -1,0 +1,125 @@
+.needs <std>
+
+import JSON from "JSON";
+import {parse} from "JSON/Parse" under parser;
+import HTTPMessage, HTTPResponse from "HTTP";
+import string from "String";
+import uni_string from "uni_string";
+import JsonSerializable from "JSON/Property";
+import json_field, TypedJsonProperty from "JSON/Property/Fields";
+import Error from "Utils/Error";
+import option from "Utils/option";
+import {Some, None, optionWrapper} from "Utils/option" under opt;
+import {debug, warning} from "../flat_log" under log;
+import {errorResponse} from "../auth" under auth;
+import {runAflat, isSandboxImageReady, sandboxImageName} from "../sandbox" under sandbox;
+import ErrorResponse from "./ErrorResponse";
+
+// The sandbox run endpoint, extracted from main.af so the handler is
+// a plain function of the request -- the same shape as Server/Keys
+// and the registry. main.af keeps only the route registration and
+// delegates. The sequence is the one the endpoint has always run:
+// the api key gate's verdict first, then the image readiness check,
+// then the request body, then the run itself.
+
+// The POST /sandbox/run request body, loaded through JsonSerializable
+// deserialization. Constructing from a parsed JSON value validates as
+// it builds: the object either comes into being with source to run or
+// does not come into being at all.
+class RunRequest signs JsonSerializable {
+    @json_field
+    adr src = "";
+
+    fn init() -> Self {
+        return my;
+    };
+
+    fn init(const JSON obj) -> Self! {
+        const let __loaded = (my.loadFromJSON(obj))!;
+        // loadFromJSON leaves the declared default for a missing
+        // key, so a missing src and an empty src arrive here as the
+        // same thing -- and the constructor answers both with the
+        // one rejection the endpoint has always given an empty src.
+        const let candidate = new uni_string(my.src.get());
+        if candidate.len() == 0 {
+            return new Error("AFlat source is required");
+        };
+        return my;
+    };
+};
+
+// The success body: the run's output, as a serialization object.
+class RunResponse signs JsonSerializable {
+    @json_field
+    adr output = "";
+
+    fn init() -> Self {
+        return my;
+    };
+
+    fn init(const adr outputText) -> Self {
+        my.output = outputText;
+        return my;
+    };
+
+    // The result renders itself as the HTTP response -- the body is
+    // its own serialization, never hand-built JSON.
+    fn toResponse(const adr status, const adr statusText) -> HTTPResponse {
+        const let jsonBody = my.serialize();
+        const let text = jsonBody.stringify();
+        let resp = new HTTPResponse(text.cstr(), status, statusText);
+        resp.addHeader("Content-Type", "application/json; charset=utf-8");
+        return resp;
+    };
+};
+
+export fn runSandbox(HTTPMessage req) -> HTTPResponse {
+    // The gate's verdict: the middleware stamped it into the
+    // request's metadata, and auth.errorResponse renders it. A
+    // rejected request never reaches the readiness check.
+    match auth.errorResponse(req) {
+        Some(&&response) => return $response,
+        None => {}
+    };
+
+    if !sandbox.isSandboxImageReady() {
+        const string image = sandbox.sandboxImageName();
+        const string failure = `Sandbox image {image} is still preparing. Try again shortly.`;
+        return new ErrorResponse(failure.cstr()).toResponse("503", "Service Unavailable");
+    };
+    log.debug("Successfully authenticated; starting sandbox request");
+
+    // Errors surface in the Error renderer's default form exactly as
+    // render() produces it -- the endpoint never extracts a bare
+    // message or rewrites one.
+    let parsed = match parser.parse(req.body) {
+        Ok(val) => val,
+        Err(e) => {
+            log.warning(`Got bad json: \n{e}\n`);
+            const let rendered = new uni_string(e.render().cstr());
+            return new ErrorResponse(rendered.cstr()).toResponse("400", "Bad Request");
+        }
+    };
+
+    let request = match new RunRequest(parsed) {
+        Ok(v) => v,
+        Err(e) => {
+            log.warning(`Got bad sandbox request: {e}`);
+            const let rendered = new uni_string(e.render().cstr());
+            return new ErrorResponse(rendered.cstr()).toResponse("400", "Bad Request");
+        }
+    };
+
+    const let srcText = new string(request.src);
+    match sandbox.runAflat(srcText) {
+        Ok(output) => {
+            let trimmed = output.trim('\n');
+            return new RunResponse(trimmed.cstr()).toResponse("200", "Ok");
+        },
+        Err(e) => {
+            const let rendered = new uni_string(e.render().cstr());
+            const string failure = `Sandbox run failed: {rendered}`;
+            return new ErrorResponse(failure.cstr()).toResponse("400", "Bad Request");
+        }
+    };
+};

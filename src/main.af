@@ -34,6 +34,7 @@ import {Object, String, Number, Boolean, List}from "JSON" under json;
 import {wrap}from "Memory" under box;
 import {getEnvVar} from "./dotenv" under env;
 import {createKey} from "./Server/Keys" under keys;
+import {runSandbox} from "./Server/Sandbox" under sandboxRoute;
 import {hooks, errorResponse} from "./auth" under auth;
 import vector from "Collections/Vector";
 
@@ -141,73 +142,9 @@ class AflatServer signs Server {
 	};
 
 	fn runSandbox(HTTPMessage req) -> HTTPResponse! : POST("/sandbox/run", [`AUTH`, logger.DYNAMIC()]) {
-		match auth.errorResponse(req) {
-			Some(&&response) => return res.accept($response),
-			None => {}
-		};
-
-		if !sandbox.isSandboxImageReady() {
-			const string image = sandbox.sandboxImageName();
-			const string failure = `Sandbox image {image} is still preparing. Try again shortly.`;
-			let pending = new HTTPResponse(failure.cstr(), "503", "Service Unavailable");
-			pending.addHeader("Content-Type", "text/plain; charset=utf-8");
-			return res.accept($pending);
-		};
-		log.debug("Successfully authenticated; starting sandbox request");
-
-		let obj = match parser.parse(req.body) {
-			Ok(val) => val,
-			Err(e) => {
-				log.warning(`Got bad json: \n{e}\n`);
-				let bad = new HTTPResponse("Recieved malformed json\n", "400", "Bad Request");
-				bad.addHeader("Content-Type", "text/plain; charset=utf-8");
-				return res.accept($bad);
-			}
-		};
-
-		let body = match obj.get("src") {
-			Some(val) => resolve val.asString(),
-			None => {
-				log.warning("JSON Missing src");
-				const string errorBody = new string("Recieved malformed json\n");
-				let bad = new HTTPResponse(errorBody.cstr(), "400", "Bad Request");
-				bad.addHeader("Content-Type", "text/plain; charset=utf-8");
-				return res.accept($bad);
-			}
-		};
-
-		mutable string srcText = new string("");
-		match body {
-			Ok(val) => { srcText = new string(val); },
-			Err(&&e) => return res.reject::<HTTPResponse>($e),
-		};
-		if srcText.len() == 0 {
-			const string errorBody = new string("AFlat source is required\n");
-			let bad = new HTTPResponse(errorBody.cstr(), "400", "Bad Request");
-			bad.addHeader("Content-Type", "text/plain; charset=utf-8");
-			return res.accept($bad);
-		};
-
-		let resp = match sandbox.runAflat(srcText) {
-			Ok(output) => {
-				let o = output.trim('\n');
-				let o = json.Object({
-					"output": box.wrap(json.String(o.cstr())),
-				});
-
-				resolve o.stringify();
-			},
-			Err(err) => {
-				const string failure = `Sandbox run failed: {err}`;
-				let bad = new HTTPResponse(failure.cstr(), "400", "Bad Request");
-				bad.addHeader("Content-Type", "text/plain; charset=utf-8");
-				return res.accept($bad);
-			}
-		};
-
-		let v = new HTTPResponse(resp.cstr(), "200", "Ok");
-		v.addHeader("Content-Type", "application/json; charset=utf-8");
-		return res.accept($v);
+		// The handler itself lives in Server/Sandbox as a plain
+		// function of the request; this is only the route wiring.
+		return res.accept(sandboxRoute.runSandbox(req));
 	};
 
   fn create_api_key(HTTPMessage msg) -> HTTPResponse! : POST("/api/keys", [logger.DYNAMIC()]) {

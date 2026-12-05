@@ -8,38 +8,12 @@ import JsonSerializable from "JSON/Property";
 import json_field, TypedJsonProperty from "JSON/Property/Fields";
 import Error from "Utils/Error";
 import {issueKey} from "../data" under db;
+import ErrorResponse from "./ErrorResponse";
 
 // The keys endpoint, extracted from main.af so the handler is a plain
 // function of the request body -- the same shape the registry uses
 // (its Server/Keys.af), and the shape a test can call without booting
 // the server. main.af keeps only the route registration and delegates.
-
-// The error body for this endpoint is a serialization object, like
-// every other JSON body here -- no hand-built JSON. The /keys page
-// parses {"error": "..."} and displays the message.
-class ErrorResponse signs JsonSerializable {
-    @json_field
-    adr error = "";
-
-    fn init() -> Self {
-        return my;
-    };
-
-    fn init(const adr message) -> Self {
-        my.error = message;
-        return my;
-    };
-
-    // The error renders itself as the HTTP response -- the body is
-    // its own serialization, never hand-built JSON.
-    fn toResponse(const adr status, const adr statusText) -> HTTPResponse {
-        const let jsonBody = my.serialize();
-        const let text = jsonBody.stringify();
-        let resp = new HTTPResponse(text.cstr(), status, statusText);
-        resp.addHeader("Content-Type", "application/json; charset=utf-8");
-        return resp;
-    };
-};
 
 // The success body, the same shape the registry's mint returns.
 class MintKeyResponse signs JsonSerializable {
