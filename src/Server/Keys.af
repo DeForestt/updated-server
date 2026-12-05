@@ -1,0 +1,128 @@
+.needs <std>
+
+import JSON from "JSON";
+import {parse} from "JSON/Parse" under parser;
+import HTTPResponse from "HTTP";
+import uni_string from "uni_string";
+import JsonSerializable from "JSON/Property";
+import json_field, TypedJsonProperty from "JSON/Property/Fields";
+import Error from "Utils/Error";
+import {issueKey} from "../data" under db;
+
+// The keys endpoint, extracted from main.af so the handler is a plain
+// function of the request body -- the same shape the registry uses
+// (its Server/Keys.af), and the shape a test can call without booting
+// the server. main.af keeps only the route registration and delegates.
+
+// The error body for this endpoint is a serialization object, like
+// every other JSON body here -- no hand-built JSON. The /keys page
+// parses {"error": "..."} and displays the message.
+class ErrorResponse signs JsonSerializable {
+    @json_field
+    adr error = "";
+
+    fn init() -> Self {
+        return my;
+    };
+
+    fn init(const adr message) -> Self {
+        my.error = message;
+        return my;
+    };
+
+    // The error renders itself as the HTTP response -- the body is
+    // its own serialization, never hand-built JSON.
+    fn toResponse(const adr status, const adr statusText) -> HTTPResponse {
+        const let jsonBody = my.serialize();
+        const let text = jsonBody.stringify();
+        let resp = new HTTPResponse(text.cstr(), status, statusText);
+        resp.addHeader("Content-Type", "application/json; charset=utf-8");
+        return resp;
+    };
+};
+
+// The success body, the same shape the registry's mint returns.
+class MintKeyResponse signs JsonSerializable {
+    @json_field
+    adr key = "";
+
+    fn init() -> Self {
+        return my;
+    };
+};
+
+// The POST /api/keys request body, loaded through JsonSerializable
+// deserialization. Constructing from a parsed JSON value validates as
+// it builds: the object either comes into being with a usable label
+// or does not come into being at all.
+class CreateKeyRequest signs JsonSerializable {
+    @json_field
+    adr label = "";
+
+    fn init() -> Self {
+        return my;
+    };
+
+    fn init(const JSON obj) -> Self! {
+        // A non-object body carries no label; reject it with the
+        // same error as a missing one (loadFromJSON's own wording
+        // for this case is a different message, and the endpoint
+        // has always answered "label is required" here).
+        match obj.asObject() {
+            Ok(_) => {},
+            Err(_) => { return new Error("label is required"); }
+        };
+        const let __loaded = (my.loadFromJSON(obj))!;
+        // The label is required -- it is how the key is identified
+        // later, and issueKey has always expected a real one. Empty
+        // and all-whitespace labels do not count (the whitespace
+        // rule the old handler applied by hand).
+        const let candidate = new uni_string(my.label.get());
+        mutable bool labelOk = false;
+        for int i = 0; i < candidate.len(); i++ {
+            const char c = candidate.at(i);
+            if (c != ' ') & (c != '\t') & (c != '\n') & (c != '\r') {
+                labelOk = true;
+            };
+        };
+        if !labelOk {
+            return new Error("label is required");
+        };
+        return my;
+    };
+};
+
+export fn createKey(uni_string body) -> HTTPResponse {
+    // Errors surface in the Error renderer's default form
+    // ("{type}: {message}") exactly as render() produces it -- the
+    // endpoint never extracts a bare message or rewrites one.
+    let parsed = match parser.parse(body.cstr()) {
+        Ok(val) => val,
+        Err(e) => {
+            const let rendered = new uni_string(e.render().cstr());
+            return new ErrorResponse(rendered.cstr()).toResponse("400", "Bad Request");
+        }
+    };
+
+    let req = match new CreateKeyRequest(parsed) {
+        Ok(v) => v,
+        Err(e) => {
+            const let rendered = new uni_string(e.render().cstr());
+            return new ErrorResponse(rendered.cstr()).toResponse("400", "Bad Request");
+        }
+    };
+
+    const let labelArg = new uni_string(req.label);
+    let raw = match (run db.issueKey(labelArg)) {
+        Ok(&&k) => resolve $k,
+        Err(_) => return new ErrorResponse("Failed to provision key").toResponse("500", "Internal Server Error")
+    };
+
+    let responseBody = new MintKeyResponse();
+    responseBody.key = raw.cstr();
+    const let jsonBody = responseBody.serialize();
+    const let text = jsonBody.stringify();
+    let resp = new HTTPResponse(text.cstr(), "201", "Created");
+    resp.addHeader("Content-Type", "application/json; charset=utf-8");
+    return resp;
+};
