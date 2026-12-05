@@ -24,6 +24,21 @@ class ErrorResponse signs JsonSerializable {
     fn init() -> Self {
         return my;
     };
+
+    fn init(const adr message) -> Self {
+        my.error = message;
+        return my;
+    };
+
+    // The error renders itself as the HTTP response -- the body is
+    // its own serialization, never hand-built JSON.
+    fn toResponse(const adr status, const adr statusText) -> HTTPResponse {
+        const let jsonBody = my.serialize();
+        const let text = jsonBody.stringify();
+        let resp = new HTTPResponse(text.cstr(), status, statusText);
+        resp.addHeader("Content-Type", "application/json; charset=utf-8");
+        return resp;
+    };
 };
 
 // The success body, the same shape the registry's mint returns.
@@ -34,16 +49,6 @@ class MintKeyResponse signs JsonSerializable {
     fn init() -> Self {
         return my;
     };
-};
-
-fn errorResponse(const adr status, const adr statusText, const adr message) -> HTTPResponse {
-    let body = new ErrorResponse();
-    body.error = message;
-    const let jsonBody = body.serialize();
-    const let text = jsonBody.stringify();
-    let resp = new HTTPResponse(text.cstr(), status, statusText);
-    resp.addHeader("Content-Type", "application/json; charset=utf-8");
-    return resp;
 };
 
 // An error that has crossed a result boundary renders in the Error
@@ -106,21 +111,21 @@ export fn createKey(uni_string body) -> HTTPResponse {
     // as a missing label; that stays.
     let parsed = match parser.parse(body.cstr()) {
         Ok(val) => val,
-        Err(_) => return errorResponse("400", "Bad Request", "label is required")
+        Err(_) => return new ErrorResponse("label is required").toResponse("400", "Bad Request")
     };
 
     let req = match new CreateKeyRequest(parsed) {
         Ok(v) => v,
         Err(e) => {
             const let msg = errorText(e);
-            return errorResponse("400", "Bad Request", msg.cstr());
+            return new ErrorResponse(msg.cstr()).toResponse("400", "Bad Request");
         }
     };
 
     const let labelArg = new uni_string(req.label);
     let raw = match (run db.issueKey(labelArg)) {
         Ok(&&k) => resolve $k,
-        Err(_) => return errorResponse("500", "Internal Server Error", "Failed to provision key")
+        Err(_) => return new ErrorResponse("Failed to provision key").toResponse("500", "Internal Server Error")
     };
 
     let responseBody = new MintKeyResponse();
