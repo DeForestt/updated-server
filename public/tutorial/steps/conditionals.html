@@ -1,16 +1,16 @@
 <article class="tutorial-section" data-step="conditionals">
   <h2>If / else statements</h2>
   <pre><code>.needs &lt;std&gt;
-import string from "String";
-import { readString, print } from "String" under str;
+import uni_string from &quot;uni_string&quot;;
+import { read_string, print } from &quot;uni_string&quot; under uni;
 
-fn main() -> int {
-    let name = str.readString("What is your name? ");
+fn main() -&gt; int {
+    let name = uni.read_string(&quot;What is your name? &quot;);
 
-    if name == "Name" {
-        str.print(`Hello, {name}. \nFrom the AFlat Team.\n`);
+    if name.equals(&quot;Name&quot;) {
+        uni.print(`Hello, {name}. \nFrom the AFlat Team.\n`);
     } else {
-        str.print("I don't know you... \nGo away!\n");
+        uni.print(&quot;I don&#x27;t know you... \nGo away!\n&quot;);
     };
     return 0;
 };</code></pre>

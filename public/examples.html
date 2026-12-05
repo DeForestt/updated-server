@@ -64,12 +64,13 @@ fn main() -&gt; int {
             <pre><code>.needs &lt;std&gt;
 // Roll a six-sided die with the math Random helper.
 import Random from &quot;math&quot;;
-import {print} from &quot;String&quot; under str;
+import {print} from &quot;uni_string&quot; under uni;
+import uni_string from &quot;uni_string&quot;;
 
 fn main() -&gt; int {
     let rng = new Random();
     const int roll = rng.nextInt(6) + 1;
-    str.print(`You rolled a {roll}!\n`);
+    uni.print(`You rolled a {roll}!\n`);
     return 0;
 };</code></pre>
           </article>
@@ -78,7 +79,8 @@ fn main() -&gt; int {
             <p>Loops and a helper function print every prime up to 50.</p>
             <pre><code>.needs &lt;std&gt;
 // Print every prime up to 50 with plain loops and a helper function.
-import {print} from &quot;String&quot; under str;
+import {print} from &quot;uni_string&quot; under uni;
+import uni_string from &quot;uni_string&quot;;
 
 fn isPrime(int n) -&gt; bool {
     if n &lt; 2 {
@@ -96,11 +98,11 @@ fn main() -&gt; int {
     mutable int found = 0;
     for mutable int n = 2; n &lt;= 50; n = n + 1 {
         if isPrime(n) {
-            str.print(`{n} `);
+            uni.print(`{n} `);
             found = found + 1;
         };
     };
-    str.print(`\n{found} primes up to 50\n`);
+    uni.print(`\n{found} primes up to 50\n`);
     return 0;
 };</code></pre>
           </article>
@@ -117,11 +119,11 @@ fn main() -&gt; int {
 // A work queue on the stdlib deque: jobs run in order, and a
 // priority job pushed to the front jumps the line.
 import deque from &quot;Collections/deque&quot;;
-import {print} from &quot;String&quot; under str;
-import string from &quot;String&quot;;
+import {print} from &quot;uni_string&quot; under uni;
+import uni_string from &quot;uni_string&quot;;
 
 fn main() -&gt; int {
-    let jobs = new deque::&lt;string&gt;(8);
+    let jobs = new deque::&lt;uni_string&gt;(8);
     jobs.push_back(&quot;write the report&quot;);
     jobs.push_back(&quot;review the pull request&quot;);
     jobs.push_back(&quot;water the plants&quot;);
@@ -130,11 +132,11 @@ fn main() -&gt; int {
     mutable bool done = false;
     while !done {
         match jobs.pop_front() {
-            Some(job) =&gt; str.print(`doing: {job}\n`),
+            Some(job) =&gt; uni.print(`doing: {job}\n`),
             None =&gt; { done = true; }
         };
     };
-    str.print(&quot;all jobs done\n&quot;);
+    uni.print(&quot;all jobs done\n&quot;);
     return 0;
 };</code></pre>
           </article>
@@ -146,8 +148,8 @@ fn main() -&gt; int {
 // bubbles a failure straight out of the caller.
 import result from &quot;Utils/result&quot;;
 import {reject, resultWrapper} from &quot;Utils/result&quot; under res;
-import {print} from &quot;String&quot; under str;
-import string from &quot;String&quot;;
+import {print} from &quot;uni_string&quot; under uni;
+import uni_string from &quot;uni_string&quot;;
 import Error from &quot;Utils/Error&quot;;
 
 fn divide(int a, int b) -&gt; int! {
@@ -163,10 +165,10 @@ fn perChunk(int total, int partitions, int chunks) -&gt; int! {
     return chunk;
 };
 
-fn show(int total, int partitions, int chunks, string label) {
+fn show(int total, int partitions, int chunks, uni_string label) {
     match perChunk(total, partitions, chunks) {
-        Ok(value) =&gt; str.print(`{label}: {value} per chunk\n`),
-        Err(e) =&gt; str.print(`{label}: {e}\n`)
+        Ok(value) =&gt; uni.print(`{label}: {value} per chunk\n`),
+        Err(e) =&gt; uni.print(`{label}: {e}\n`)
     };
 };
 
@@ -183,7 +185,7 @@ fn main() -&gt; int {
 // Classes with real types: u64 ids, u32 grades, and an average
 // computed from the vector&#x27;s usize count.
 import vector from &quot;Collections/Vector&quot;;
-import {print} from &quot;String&quot; under str;
+import {print} from &quot;uni_string&quot; under uni;
 import uni_string from &quot;uni_string&quot;;
 
 class Assignment {
@@ -237,7 +239,7 @@ fn main() -&gt; int {
     roster.push_back($grace);
 
     foreach s in roster {
-        str.print(`{s.name}: average {s.getAverage()}\n`);
+        uni.print(`{s.name}: average {s.getAverage()}\n`);
     };
     return 0;
 };</code></pre>
@@ -248,9 +250,10 @@ fn main() -&gt; int {
             <pre><code>.needs &lt;std&gt;
 // Spawn two tasks; each yields between chunks, so the
 // scheduler interleaves them -- watch the output alternate.
-import {print} from &quot;String&quot; under str;
+import {print} from &quot;uni_string&quot; under uni;
+import uni_string from &quot;uni_string&quot;;
 
-async fn sumRange(const string label, int from, int to) -&gt; int {
+async fn sumRange(const uni_string label, int from, int to) -&gt; int {
     mutable int total = 0;
     mutable int chunkStart = from;
     while chunkStart &lt;= to {
@@ -261,7 +264,7 @@ async fn sumRange(const string label, int from, int to) -&gt; int {
         for mutable int n = chunkStart; n &lt;= chunkEnd; n = n + 1 {
             total = total + n;
         };
-        str.print(`{label}: through {chunkEnd}\n`);
+        uni.print(`{label}: through {chunkEnd}\n`);
         yield;
         chunkStart = chunkEnd + 1;
     };
@@ -273,7 +276,7 @@ async fn main() -&gt; int {
     const let second = spawn sumRange(&quot;B&quot;, 51, 100);
     const int a = await first;
     const int b = await second;
-    str.print(`sum 1..100 = {a + b}\n`);
+    uni.print(`sum 1..100 = {a + b}\n`);
     return 0;
 };</code></pre>
           </article>
