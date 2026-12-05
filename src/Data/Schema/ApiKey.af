@@ -1,0 +1,62 @@
+.needs <std>
+
+import Table from "../../aflat_db/Table";
+import TableSchema, ColumnSchema from "../../aflat_db/Schemas";
+import IndexSchema from "../../aflat_db/Index";
+import uni_string from "uni_string";
+import {Int, Text, Bool, Long} from "../../aflat_db/Schemas/Types" under db_type;
+import {open_db, db_handle} from "../mod.af" under connection;
+import vector from "Collections/Vector";
+import {debug} from "../../flat_log" under log;
+
+export fn id_index() -> local uni_string {
+    return uni_string("api_keys_by_id");
+};
+
+export fn hash_index() -> local uni_string {
+    return uni_string("api_keys_by_hash");
+};
+
+export async fn table() -> Table! {
+    const let __opened = (await connection.open_db())!;
+    const let db = connection.db_handle();
+    match (await db.table(`api_keys`)) {
+        Ok(&&table) => return table,
+        _ => {}
+    };
+
+    // api_keys columns, in order:
+    //   0 id (Text)          1 keyHash (Text, indexed)  2 label (Text)
+    //   3 created (Long)     4 expires (Long)           5 lastUsed (Long)
+    //   6 revoked (Bool)     7 hourWindow (Long)        8 hourCount (Int)
+    //   9 dayWindow (Long)  10 dayCount (Int)
+    // Timestamps are epoch milliseconds. Only id and keyHash are indexed:
+    // neither ever changes, and aflat_db's Table.update does not maintain
+    // indexes.
+    const let columns = [
+        new ColumnSchema(`id`, db_type.Text(), false),
+        new ColumnSchema(`keyHash`, db_type.Text(), false),
+        new ColumnSchema(`label`, db_type.Text(), false),
+        new ColumnSchema(`created`, db_type.Long(), false),
+        new ColumnSchema(`expires`, db_type.Long(), false),
+        new ColumnSchema(`lastUsed`, db_type.Long(), false),
+        new ColumnSchema(`revoked`, db_type.Bool(), false),
+        new ColumnSchema(`hourWindow`, db_type.Long(), false),
+        new ColumnSchema(`hourCount`, db_type.Int(), false),
+        new ColumnSchema(`dayWindow`, db_type.Long(), false),
+        new ColumnSchema(`dayCount`, db_type.Int(), false)
+    ];
+    const let schema = new TableSchema(`api_keys`, $columns, new vector::<IndexSchema>());
+    const let __created = (await db.createTable($schema))!;
+    // The index names are bound to locals before moving into the
+    // schemas: a clone passed inline as a constructor argument does
+    // not survive the awaits inside createIndex (finding #28 family).
+    let id_name = id_index().clone();
+    const let id_schema = new IndexSchema($id_name, 0, true);
+    const let __id_index = (await db.createIndex(`api_keys`, $id_schema))!;
+    let hash_name = hash_index().clone();
+    const let hash_schema = new IndexSchema($hash_name, 1, true);
+    const let __hash_index = (await db.createIndex(`api_keys`, $hash_schema))!;
+    log.debug("Api keys table created");
+    return await db.table(`api_keys`);
+};

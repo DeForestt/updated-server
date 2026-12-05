@@ -7,7 +7,7 @@ import uni_string from "uni_string";
 import JsonSerializable from "JSON/Property";
 import json_field, TypedJsonProperty from "JSON/Property/Fields";
 import Error from "Utils/Error";
-import {issueKey} from "../data" under db;
+import {issueKey} from "../Data/Repositories/ApiKey" under db;
 import ErrorResponse from "./ErrorResponse";
 
 // The keys endpoint, extracted from main.af so the handler is a plain

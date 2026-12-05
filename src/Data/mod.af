@@ -1,0 +1,85 @@
+.needs <std>
+
+import Database from "../aflat_db";
+import {createDatabase, openDatabase} from "../aflat_db" under adb;
+import {createDirectory} from "files" under fs;
+import {getEnvVar} from "../dotenv" under env;
+import string from "String";
+import uni_string from "uni_string";
+
+// The database connection, held the way the registry holds it: a
+// bare module handle behind plain access functions. There is no
+// state object wrapping it -- open_db opens the database on first
+// use and caches the handle here; db_handle lends it out.
+//
+// The split into two functions (where the registry has a single
+// async get_db) is forced by two server constraints. Open failures
+// must surface as errors, not panics: the gate answers them with
+// 500s, so the fallible half returns a plain bool result. And a
+// result-wrapped loan returned from an async function that never
+// suspended comes back dangling (finding #33) -- the cached path
+// never suspends -- so the handle itself moves through a sync
+// accessor, where a loan of the module global is sound.
+
+mutable Database _db = NULL;
+
+export fn close_db() -> void {
+    if _db != NULL {
+        // Dropping the handle is the close: the unique Database's
+        // destructor releases the pager. (Copying the handle out to
+        // a local and closing that double-releases it -- the local's
+        // own drop frees the same pager again.)
+        _db = NULL;
+    };
+    return;
+};
+
+export fn db_handle() -> loan Database {
+    return _db;
+};
+
+// Parent directory of a file path: everything before the last '/'.
+// Returns an empty string when the path has no parent component.
+private fn parentDirectory(immutable uni_string path) -> uni_string {
+    mutable i32 lastSlash = -1;
+    for i32 i = 0; i < path.len(); i++ {
+        if path.at(i) == '/' {
+            lastSlash = i;
+        };
+    };
+    if lastSlash < 0 {
+        return new uni_string("");
+    };
+    if lastSlash == 0 {
+        return new uni_string("/");
+    };
+    return path.subString(0, lastSlash);
+};
+
+export async fn open_db() -> bool! {
+    if _db != NULL {
+        return true;
+    };
+
+    const string database_path = env.getEnvVar("AFLAT_DB_PATH").or("/var/lib/docker/aflat-db/keys.db");
+    // aflat_db does not create the database file's parent directory, and
+    // on a fresh Fly volume it does not exist yet — the first key
+    // operation would fail there. Ensure it here instead of relying on a
+    // manual step on the machine. createDirectory treats an
+    // already-existing directory as success, so the `!` surfaces only
+    // genuine mkdir failures, at the point of failure rather than as a
+    // downstream database-open error.
+    let database_path_str = new uni_string(database_path.cstr());
+    let database_dir = parentDirectory(database_path_str);
+    if database_dir.len() > 0 {
+        let __dir = (fs.createDirectory(database_dir.cstr()))!;
+    };
+    match (await adb.openDatabase(database_path.cstr())) {
+        Ok(&&db) => _db = $db,
+        Err(_) => {
+            const let database = (await adb.createDatabase(database_path.cstr()))!;
+            _db = $database;
+        }
+    };
+    return true;
+};
