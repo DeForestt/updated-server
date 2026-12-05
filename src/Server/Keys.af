@@ -51,20 +51,6 @@ class MintKeyResponse signs JsonSerializable {
     };
 };
 
-// An error that has crossed a result boundary renders in the Error
-// renderer's "{type}: {message}" form -- "Error: label is required".
-// This endpoint's established messages carry no prefix, so strip it
-// to keep the response bodies byte-identical to what the hand-rolled
-// handler produced.
-fn errorText(Error e) -> uni_string {
-    const let rendered = new uni_string(e.render().cstr());
-    const let prefix = new uni_string("Error: ");
-    if rendered.starts_with(prefix) {
-        return rendered.subString(prefix.len(), rendered.len());
-    };
-    return rendered;
-};
-
 // The POST /api/keys request body, loaded through JsonSerializable
 // deserialization. Constructing from a parsed JSON value validates as
 // it builds: the object either comes into being with a usable label
@@ -107,18 +93,22 @@ class CreateKeyRequest signs JsonSerializable {
 };
 
 export fn createKey(uni_string body) -> HTTPResponse {
-    // Malformed JSON has always funnelled into the same rejection
-    // as a missing label; that stays.
+    // Errors surface in the Error renderer's default form
+    // ("{type}: {message}") exactly as render() produces it -- the
+    // endpoint never extracts a bare message or rewrites one.
     let parsed = match parser.parse(body.cstr()) {
         Ok(val) => val,
-        Err(_) => return new ErrorResponse("label is required").toResponse("400", "Bad Request")
+        Err(e) => {
+            const let rendered = new uni_string(e.render().cstr());
+            return new ErrorResponse(rendered.cstr()).toResponse("400", "Bad Request");
+        }
     };
 
     let req = match new CreateKeyRequest(parsed) {
         Ok(v) => v,
         Err(e) => {
-            const let msg = errorText(e);
-            return new ErrorResponse(msg.cstr()).toResponse("400", "Bad Request");
+            const let rendered = new uni_string(e.render().cstr());
+            return new ErrorResponse(rendered.cstr()).toResponse("400", "Bad Request");
         }
     };
 
