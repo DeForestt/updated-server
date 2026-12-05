@@ -3,7 +3,6 @@
 import JSON from "JSON";
 import {parse} from "JSON/Parse" under parser;
 import HTTPResponse from "HTTP";
-import string from "String";
 import uni_string from "uni_string";
 import JsonSerializable from "JSON/Property";
 import json_field, TypedJsonProperty from "JSON/Property/Fields";
@@ -15,16 +14,34 @@ import {issueKey} from "../data" under db;
 // (its Server/Keys.af), and the shape a test can call without booting
 // the server. main.af keeps only the route registration and delegates.
 
-// The established JSON error body for this endpoint: {"error": "..."}.
-// The /keys page parses that shape and displays the message, so every
-// failure below answers through here. (Moved from main.af with the
-// handler; it had no other caller.)
-fn jsonErrorResponse(const adr status, const adr statusText, const adr message) -> HTTPResponse {
-    mutable string body = "{\"error\":\"";
-    const string msg = new string(message);
-    body = body + msg;
-    body = body + "\"}";
-    let resp = new HTTPResponse(body.cstr(), status, statusText);
+// The error body for this endpoint is a serialization object, like
+// every other JSON body here -- no hand-built JSON. The /keys page
+// parses {"error": "..."} and displays the message.
+class ErrorResponse signs JsonSerializable {
+    @json_field
+    adr error = "";
+
+    fn init() -> Self {
+        return my;
+    };
+};
+
+// The success body, the same shape the registry's mint returns.
+class MintKeyResponse signs JsonSerializable {
+    @json_field
+    adr key = "";
+
+    fn init() -> Self {
+        return my;
+    };
+};
+
+fn errorResponse(const adr status, const adr statusText, const adr message) -> HTTPResponse {
+    let body = new ErrorResponse();
+    body.error = message;
+    const let jsonBody = body.serialize();
+    const let text = jsonBody.stringify();
+    let resp = new HTTPResponse(text.cstr(), status, statusText);
     resp.addHeader("Content-Type", "application/json; charset=utf-8");
     return resp;
 };
@@ -89,28 +106,28 @@ export fn createKey(uni_string body) -> HTTPResponse {
     // as a missing label; that stays.
     let parsed = match parser.parse(body.cstr()) {
         Ok(val) => val,
-        Err(_) => return jsonErrorResponse("400", "Bad Request", "label is required")
+        Err(_) => return errorResponse("400", "Bad Request", "label is required")
     };
 
     let req = match new CreateKeyRequest(parsed) {
         Ok(v) => v,
         Err(e) => {
             const let msg = errorText(e);
-            return jsonErrorResponse("400", "Bad Request", msg.cstr());
+            return errorResponse("400", "Bad Request", msg.cstr());
         }
     };
 
     const let labelArg = new uni_string(req.label);
     let raw = match (run db.issueKey(labelArg)) {
         Ok(&&k) => resolve $k,
-        Err(_) => return jsonErrorResponse("500", "Internal Server Error", "Failed to provision key")
+        Err(_) => return errorResponse("500", "Internal Server Error", "Failed to provision key")
     };
 
-    mutable string out = "{\"key\":\"";
-    const string keyText = new string(raw.cstr());
-    out = out + keyText;
-    out = out + "\"}";
-    let resp = new HTTPResponse(out.cstr(), "201", "Created");
+    let responseBody = new MintKeyResponse();
+    responseBody.key = raw.cstr();
+    const let jsonBody = responseBody.serialize();
+    const let text = jsonBody.stringify();
+    let resp = new HTTPResponse(text.cstr(), "201", "Created");
     resp.addHeader("Content-Type", "application/json; charset=utf-8");
     return resp;
 };
