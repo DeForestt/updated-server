@@ -1,68 +1,68 @@
 <article class="tutorial-section" data-step="roster">
   <h2>Roster system</h2>
-  <pre><code>fn addStudent(vector::<Student> roster) -> void {
-    let name = str.readString("Enter student name: ");
-    let id = roster.count() + 1;
-    roster.push_back(new Student(id, name, 0));
+  <pre><code>fn addStudent(vector::&lt;Student&gt; roster) -&gt; void {
+    let name = uni.read_string(&quot;Enter student name: &quot;);
+    let id = (roster.count() as wrap int) + 1;
+    roster.push_back(new Student(id, $name, 0));
 };
 
-fn addGrade(vector::<Student> roster) -> bool {
-    let id = str.readString("Enter student id: ");
-    let id = match id.toInt() {
-        Ok(i) => i,
-        Err => {
-            str.print("Invalid ID. Please enter a valid integer.\n");
+fn addGrade(vector::&lt;Student&gt; roster) -&gt; bool {
+    let id = uni.read_string(&quot;Enter student id: &quot;);
+    let id = match id.to_int() {
+        Ok(i) =&gt; i,
+        Err =&gt; {
+            uni.print(&quot;Invalid ID. Please enter a valid integer.\n&quot;);
             return false;
         }
     };
 
-    let student = match roster.findFirst(fn (Student s, int& i) return s.id == i, ?id) {
-        Some(s) => s,
-        None => {
-            str.print("Student not found.\n");
+    let student = match roster.findFirst(fn (Student s, int&amp; i) return s.id == i, ?id) {
+        Some(s) =&gt; s,
+        None =&gt; {
+            uni.print(&quot;Student not found.\n&quot;);
             return false;
         }
     };
 
-    let assignmentName = str.readString("Enter assignment name: ");
-    let grade = str.readString("Enter assignment grade: ");
-    match grade.toInt() {
-        Ok(g) => {
-            let assignment = new Assignment(assignmentName, g);
+    let assignmentName = uni.read_string(&quot;Enter assignment name: &quot;);
+    let grade = uni.read_string(&quot;Enter assignment grade: &quot;);
+    match grade.to_int() {
+        Ok(g) =&gt; {
+            let assignment = new Assignment($assignmentName, g);
             student.addAssignment($assignment);
-            roster.set(student.id - 1, $student);
+            roster.set((student.id - 1) as wrap usize, $student);
             return true;
         },
-        Err => {
-            str.print("Invalid grade. Please enter a valid integer.\n");
+        Err =&gt; {
+            uni.print(&quot;Invalid grade. Please enter a valid integer.\n&quot;);
             return false;
         }
     };
 };</code></pre>
   <p>Main loop:</p>
-  <pre><code>fn main() -> int {
-    let roster = new vector::<Student>();
+  <pre><code>fn main() -&gt; int {
+    let roster = new vector::&lt;Student&gt;();
 
     while true {
-        str.print("\n--Student Roster--\n");
+        uni.print(&quot;\n--Student Roster--\n&quot;);
         foreach s in roster {
             s.printInfo();
         };
-        str.print("--------------------\n");
-        str.print("Menu : 1. Add a student | 2. Add Grade | quit\n> ");
-        let input = str.readString("Enter a command: ");
+        uni.print(&quot;--------------------\n&quot;);
+        uni.print(&quot;Menu : 1. Add a student | 2. Add Grade | quit\n&gt; &quot;);
+        let input = uni.read_string(&quot;Enter a command: &quot;);
 
-        if input == "1" {
+        if input.equals(&quot;1&quot;) {
             addStudent(roster);
-        } else if input == "2" {
+        } else if input.equals(&quot;2&quot;) {
             if !addGrade(roster) {
-                str.print("Failed to add grade.\n");
+                uni.print(&quot;Failed to add grade.\n&quot;);
             };
-        } else if input == "quit" | input == "exit" {
-            str.print("Exiting program.\n");
+        } else if input.equals(&quot;quit&quot;) | input.equals(&quot;exit&quot;) {
+            uni.print(&quot;Exiting program.\n&quot;);
             break;
         } else {
-            str.print("Invalid command. Please try again.\n");
+            uni.print(&quot;Invalid command. Please try again.\n&quot;);
         };
     };
 

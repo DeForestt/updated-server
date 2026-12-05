@@ -2,31 +2,32 @@
   <h2>Random numbers</h2>
   <p>Swap the static secret with randomness:</p>
   <pre><code>.needs &lt;std&gt;
-import string from "String";
-import { readString, print } from "String" under str;
-import Error from "Utils/Error";
-import result from "Utils/result";
-import { accept, reject } from "Utils/result";
-import math;
+import uni_string from &quot;uni_string&quot;;
+import { read_string, print } from &quot;uni_string&quot; under uni;
+import Error from &quot;Utils/Error&quot;;
+import result from &quot;Utils/result&quot;;
+import { accept, reject } from &quot;Utils/result&quot;;
+import Random from &quot;math&quot;;
 
-fn main() -> int {
-    int secret = Random().nextInt(100);
+fn main() -&gt; int {
+    let rng = new Random();
+    int secret = rng.nextInt(100);
 
-    for mutable int i = 0; i < 10; i = i + 1 {
-        let guess = str.readString("Enter your guess: ");
-        let guessInt = match guess.toInt() {
-            Ok(i) => i,
-            Err(err) => panic(`Error converting string to int: {err}`.cstr())
+    for mutable int i = 0; i &lt; 10; i = i + 1 {
+        let guess = uni.read_string(&quot;Enter your guess: &quot;);
+        let guessInt = match guess.to_int() {
+            Ok(i) =&gt; i,
+            Err(err) =&gt; panic(`Error converting guess to int: {err}`.cstr())
         };
 
         if guessInt == secret
-            str.print("You guessed it!\n")
-        else if guessInt < secret
-            str.print("Too low!\n")
+            uni.print(&quot;You guessed it!\n&quot;)
+        else if guessInt &lt; secret
+            uni.print(&quot;Too low!\n&quot;)
         else
-            str.print("Too high!\n");
+            uni.print(&quot;Too high!\n&quot;);
     };
-    str.print(`The secret number was {secret}\n`);
+    uni.print(`The secret number was {secret}\n`);
     return 0;
 };</code></pre>
 </article>

@@ -23,17 +23,19 @@ fn main() -> int {
     dice: `.needs <std>
 // Roll a six-sided die with the math Random helper.
 import Random from "math";
-import {print} from "String" under str;
+import {print} from "uni_string" under uni;
+import uni_string from "uni_string";
 
 fn main() -> int {
     let rng = new Random();
     const int roll = rng.nextInt(6) + 1;
-    str.print(\`You rolled a {roll}!\\n\`);
+    uni.print(\`You rolled a {roll}!\\n\`);
     return 0;
 };`,
     primes: `.needs <std>
 // Print every prime up to 50 with plain loops and a helper function.
-import {print} from "String" under str;
+import {print} from "uni_string" under uni;
+import uni_string from "uni_string";
 
 fn isPrime(int n) -> bool {
     if n < 2 {
@@ -51,22 +53,22 @@ fn main() -> int {
     mutable int found = 0;
     for mutable int n = 2; n <= 50; n = n + 1 {
         if isPrime(n) {
-            str.print(\`{n} \`);
+            uni.print(\`{n} \`);
             found = found + 1;
         };
     };
-    str.print(\`\\n{found} primes up to 50\\n\`);
+    uni.print(\`\\n{found} primes up to 50\\n\`);
     return 0;
 };`,
     queue: `.needs <std>
 // A work queue on the stdlib deque: jobs run in order, and a
 // priority job pushed to the front jumps the line.
 import deque from "Collections/deque";
-import {print} from "String" under str;
-import string from "String";
+import {print} from "uni_string" under uni;
+import uni_string from "uni_string";
 
 fn main() -> int {
-    let jobs = new deque::<string>(8);
+    let jobs = new deque::<uni_string>(8);
     jobs.push_back("write the report");
     jobs.push_back("review the pull request");
     jobs.push_back("water the plants");
@@ -75,11 +77,11 @@ fn main() -> int {
     mutable bool done = false;
     while !done {
         match jobs.pop_front() {
-            Some(job) => str.print(\`doing: {job}\\n\`),
+            Some(job) => uni.print(\`doing: {job}\\n\`),
             None => { done = true; }
         };
     };
-    str.print("all jobs done\\n");
+    uni.print("all jobs done\\n");
     return 0;
 };`,
     errors: `.needs <std>
@@ -87,8 +89,8 @@ fn main() -> int {
 // bubbles a failure straight out of the caller.
 import result from "Utils/result";
 import {reject, resultWrapper} from "Utils/result" under res;
-import {print} from "String" under str;
-import string from "String";
+import {print} from "uni_string" under uni;
+import uni_string from "uni_string";
 import Error from "Utils/Error";
 
 fn divide(int a, int b) -> int! {
@@ -104,10 +106,10 @@ fn perChunk(int total, int partitions, int chunks) -> int! {
     return chunk;
 };
 
-fn show(int total, int partitions, int chunks, string label) {
+fn show(int total, int partitions, int chunks, uni_string label) {
     match perChunk(total, partitions, chunks) {
-        Ok(value) => str.print(\`{label}: {value} per chunk\\n\`),
-        Err(e) => str.print(\`{label}: {e}\\n\`)
+        Ok(value) => uni.print(\`{label}: {value} per chunk\\n\`),
+        Err(e) => uni.print(\`{label}: {e}\\n\`)
     };
 };
 
@@ -120,7 +122,7 @@ fn main() -> int {
 // Classes with real types: u64 ids, u32 grades, and an average
 // computed from the vector's usize count.
 import vector from "Collections/Vector";
-import {print} from "String" under str;
+import {print} from "uni_string" under uni;
 import uni_string from "uni_string";
 
 class Assignment {
@@ -174,7 +176,7 @@ fn main() -> int {
     roster.push_back($grace);
 
     foreach s in roster {
-        str.print(\`{s.name}: average {s.getAverage()}\\n\`);
+        uni.print(\`{s.name}: average {s.getAverage()}\\n\`);
     };
     return 0;
 };`,

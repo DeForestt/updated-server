@@ -1,17 +1,17 @@
 <article class="tutorial-section" data-step="results">
   <h2>Error handling with result</h2>
-  <pre><code>import {accept, reject} from "Utils/result" under pr;
+  <pre><code>import {accept, reject, resultWrapper} from &quot;Utils/result&quot; under pr;
 
-fn divide(int a, int b) -> int! {
+fn divide(int a, int b) -&gt; int! {
     if b == 0
-        return pr.reject::<int>(Error("Cannot divide by zero"));
+        return pr.reject::&lt;int&gt;(Error(&quot;Cannot divide by zero&quot;));
     return a / b;
 };
 
-fn main() -> int {
+fn main() -&gt; int {
     match divide(10, 0) {
-        Ok(value) => str.print(`Value: {value}\n`),
-        Err(e) => str.print(`Error: {e}\n`)
+        Ok(value) =&gt; uni.print(`Value: {value}\n`),
+        Err(e) =&gt; uni.print(`Error: {e}\n`)
     };
     return 0;
 };</code></pre>

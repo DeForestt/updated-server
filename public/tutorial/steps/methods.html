@@ -1,17 +1,17 @@
 <article class="tutorial-section" data-step="methods">
   <h2>Methods &amp; vectors</h2>
-  <pre><code>fn printInfo() -> void {
-    str.print(`Student: {my.name} id: {my.id} average: {my.average}\n`);
+  <pre><code>fn printInfo() -&gt; void {
+    uni.print(`Student: {my.name} id: {my.id} average: {my.average}\n`);
 };</code></pre>
   <p>Leverage vectors to store rosters:</p>
-  <pre><code>import vector from "Collections/Vector";
-import option from "Utils/option";
-import {Some, None} from "Utils/option";
+  <pre><code>import vector from &quot;Collections/Vector&quot;;
+import option from &quot;Utils/option&quot;;
+import {Some, None} from &quot;Utils/option&quot;;
 
-fn main() -> int {
+fn main() -&gt; int {
     let roster = [
-        new Student(1, "John Doe", 90),
-        new Student(2, "Jane Doe", 80)
+        new Student(1, &quot;John Doe&quot;, 90),
+        new Student(2, &quot;Jane Doe&quot;, 80)
     ];
 
     foreach student in roster {
