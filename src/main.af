@@ -33,7 +33,7 @@ import {parse}from "JSON/Parse" under parser;
 import {Object, String, Number, Boolean, List}from "JSON" under json;
 import {wrap}from "Memory" under box;
 import {getEnvVar} from "./dotenv" under env;
-import {issueKey} from "./data" under db;
+import {createKey} from "./Server/Keys" under keys;
 import {hooks, errorResponse} from "./auth" under auth;
 import vector from "Collections/Vector";
 
@@ -41,16 +41,6 @@ import vector from "Collections/Vector";
 // canonicalizes the name (lowercase, surrounding whitespace stripped)
 // and returns Some(value) when the request carries the header, None
 // when it does not. Callers pass the bare name, e.g. "x-api-key".
-
-fn jsonErrorResponse(const adr status, const adr statusText, const adr message) -> HTTPResponse {
-	mutable string body = "{\"error\":\"";
-	const string msg = new string(message);
-	body = body + msg;
-	body = body + "\"}";
-	let resp = new HTTPResponse(body.cstr(), status, statusText);
-	resp.addHeader("Content-Type", "application/json; charset=utf-8");
-	return resp;
-};
 
 class TutorialStep signs Content {
 	fn init(const string filePath) {
@@ -221,63 +211,10 @@ class AflatServer signs Server {
 	};
 
   fn create_api_key(HTTPMessage msg) -> HTTPResponse! : POST("/api/keys", [logger.DYNAMIC()]) {
-		// The label is required -- it is how the key is identified
-		// later, and issueKey has always expected a real one. Presence
-		// is established through asObject() + map.get(), never
-		// JSON.get(): JSON.get() returns NULL for a missing key, and
-		// on the current toolchain that NULL return faults inside
-		// optionWrapper before the caller can react (finding #23),
-		// so a rejection built on get() would segfault instead of
-		// answering 400. map.get() itself never returns NULL -- its
-		// miss is an explicit opt.None -- so every step below is
-		// safe on the live toolchain.
-		mutable bool hasLabel = false;
-		mutable string labelText = new string("");
-		match parser.parse(msg.body) {
-			Ok(obj) => {
-				match obj.asObject() {
-					Ok(map) => {
-						match map.get("label") {
-							Some(entryBox) => {
-								const any borrowed = entryBox.get();
-								const adr rawText = borrowed$adr;
-								const loan JSON entry = rawText$JSON;
-								match entry.asString() {
-									Ok(s) => { hasLabel = true; labelText = new string(s); },
-									Err(_) => {}
-								};
-							},
-							None => {}
-						};
-					},
-					Err(_) => {}
-				};
-			},
-			Err(_) => {}
-		};
-
-		mutable bool labelOk = false;
-		if hasLabel {
-			const uni_string candidate = uni_string(labelText.cstr());
-			for int i = 0; i < candidate.len(); i++ {
-				const char c = candidate.at(i);
-				if (c != ' ') & (c != '\t') & (c != '\n') & (c != '\r') {
-					labelOk = true;
-				};
-			};
-		};
-		if !labelOk {
-			return res.accept(jsonErrorResponse("400", "Bad Request", "label is required"));
-		};
-
-		let raw = (run db.issueKey(uni_string(labelText.cstr())))!;
-		mutable string body = "{\"key\":\"";
-		const string keyText = new string(raw.cstr());
-		body = body + keyText;
-		body = body + "\"}";
-		let resp = new HTTPResponse(body.cstr(), "201", "Created");
-		resp.addHeader("Content-Type", "application/json; charset=utf-8");
-		return res.accept($resp);
+		// The handler itself lives in Server/Keys as a plain function
+		// of the request body; this is only the route wiring.
+		const let bodyText = new uni_string(msg.body.cstr());
+		return res.accept(keys.createKey(bodyText));
   };
 
 	fn tutorialStep(HTTPMessage msg, ? string stepId) : GET("/tutorial/steps/:*", [logger.DEBUG()]) {
