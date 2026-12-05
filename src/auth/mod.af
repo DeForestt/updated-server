@@ -11,7 +11,7 @@ import option from "Utils/option";
 import {Some, None, optionWrapper} from "Utils/option" under opt;
 import {Object, String} from "JSON" under json;
 import {wrap} from "Memory" under box;
-import {validateKey, recordUse} from "../data" under db;
+import {validateKey, recordUse} from "../Data/Repositories/ApiKey" under db;
 import {debug, error} from "../flat_log" under log;
 
 // Metadata-driven gate middleware.

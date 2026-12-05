@@ -1,0 +1,247 @@
+.needs <std>
+.needs <asm>
+
+import Row from "../../aflat_db/Row";
+import RecordId from "../../aflat_db/Record";
+import DBValue from "../../aflat_db/DBValue";
+import {Int, Text, Bool, Long} from "../../aflat_db/DBValue" under db_value;
+import uni_string from "uni_string";
+import Error from "Utils/Error";
+import {sha_256, uuid_v4} from "Crypto" under crypto;
+import {info, debug, error} from "../../flat_log" under log;
+import {table, hash_index} from "../Schema/ApiKey" under schema;
+
+// --- Gate constants -------------------------------------------------------
+// Keys live this long from issuance; renewal means issuing a fresh key.
+const i64 KEY_TTL_DAYS = 90;
+const i32 MAX_RUNS_PER_HOUR = 60;
+const i32 MAX_RUNS_PER_DAY = 500;
+
+const i64 HOUR_MILLIS = 3600000;
+const i64 DAY_MILLIS = 86400000;
+
+// One api_keys row as a record. The repository is the only consumer
+// of the row shape: from_row/to_row below are the whole mapping,
+// and the gate-facing functions work with the record's fields.
+class ApiKey {
+    uni_string id = $id;
+    uni_string keyHash = $keyHash;
+    uni_string label = $label;
+    i64 created = created;
+    i64 expires = expires;
+    mutable i64 lastUsed = lastUsed;
+    bool revoked = revoked;
+    mutable i64 hourWindow = hourWindow;
+    mutable i32 hourCount = hourCount;
+    mutable i64 dayWindow = dayWindow;
+    mutable i32 dayCount = dayCount;
+
+    fn init(uni_string &&id, uni_string &&keyHash, uni_string &&label, i64 created, i64 expires, i64 lastUsed, bool revoked, i64 hourWindow, i32 hourCount, i64 dayWindow, i32 dayCount) -> Self {
+        return my;
+    };
+};
+
+// --- Row mapping ------------------------------------------------------------
+// Values are read by column name (Row.getByName). The coercions match
+// the ones the old positional readers applied: text falls back to "",
+// a long accepts Int or Long, an int accepts only Int, a bool only
+// Bool -- a malformed row classifies exactly as it did before.
+
+private fn textOf(immutable DBValue value) -> uni_string {
+    match value {
+        Text(s) => return s.clone(),
+        _ => return new uni_string("")
+    };
+};
+
+private fn longOf(immutable DBValue value) -> i64 {
+    mutable i64 out = 0;
+    match value {
+        Long(n) => { out = n; },
+        Int(n) => { out = n; },
+        _ => {}
+    };
+    return out;
+};
+
+private fn intOf(immutable DBValue value) -> i32 {
+    mutable i32 out = 0;
+    match value {
+        Int(n) => { out = n; },
+        _ => {}
+    };
+    return out;
+};
+
+private fn boolOf(immutable DBValue value) -> bool {
+    mutable bool out = false;
+    match value {
+        Bool(b) => { out = b; },
+        _ => {}
+    };
+    return out;
+};
+
+private fn from_row(immutable Row row) -> ApiKey! {
+    const let id = textOf(row.getByName(`id`)!);
+    const let keyHash = textOf(row.getByName(`keyHash`)!);
+    const let label = textOf(row.getByName(`label`)!);
+    const i64 created = longOf(row.getByName(`created`)!);
+    const i64 expires = longOf(row.getByName(`expires`)!);
+    const i64 lastUsed = longOf(row.getByName(`lastUsed`)!);
+    const bool revoked = boolOf(row.getByName(`revoked`)!);
+    const i64 hourWindow = longOf(row.getByName(`hourWindow`)!);
+    const i32 hourCount = intOf(row.getByName(`hourCount`)!);
+    const i64 dayWindow = longOf(row.getByName(`dayWindow`)!);
+    const i32 dayCount = intOf(row.getByName(`dayCount`)!);
+    return new ApiKey($id, $keyHash, $label, created, expires, lastUsed, revoked, hourWindow, hourCount, dayWindow, dayCount);
+};
+
+private fn to_row(immutable ApiKey key) -> Row {
+    return new Row([
+        db_value.Text(key.id.clone()),
+        db_value.Text(key.keyHash.clone()),
+        db_value.Text(key.label.clone()),
+        db_value.Long(key.created),
+        db_value.Long(key.expires),
+        db_value.Long(key.lastUsed),
+        db_value.Bool(key.revoked),
+        db_value.Long(key.hourWindow),
+        db_value.Int(key.hourCount),
+        db_value.Long(key.dayWindow),
+        db_value.Int(key.dayCount),
+    ]);
+};
+
+// --- Helpers ---------------------------------------------------------------
+
+private fn nowMillis() -> i64 {
+    const TimeSpec ts = TimeSpec();
+    sys_clock_gettime(1, ts);
+    return (ts.tv_sec * 1000) + (ts.tv_nsec / 1000000);
+};
+
+// --- Key checks --------------------------------------------------------------
+
+union AuthState {
+    Okay(RecordId),
+    Unkown,
+    Revoked,
+    Expired,
+    Limited,
+    Err(Error)
+
+};
+
+// Issue a fresh key with the given label. The raw key is returned exactly
+// once, here; only its SHA-256 hash is stored.
+export async fn issueKey(immutable uni_string label) -> uni_string! {
+    let table = (await schema.table())!;
+    let id = (crypto.uuid_v4())!;
+    let rawA = (crypto.uuid_v4())!;
+    let rawB = (crypto.uuid_v4())!;
+    let raw = rawA.concat(rawB);
+    let hash = crypto.sha_256(raw);
+    const i64 now = nowMillis();
+    const i64 expires = now + (KEY_TTL_DAYS * DAY_MILLIS);
+    let key = new ApiKey($id, hash.clone(), label.clone(), now, expires, 0, false, now, 0, now, 0);
+    let row = to_row(key);
+    let __record = (await table.insert(row))!;
+    log.info("Issued a new api key");
+    return raw;
+};
+
+// Look a presented raw key up by its hash and classify it. Rate limits are
+// evaluated against the current windows but nothing is recorded here;
+// call recordUse once the run is admitted.
+export async fn validateKey(immutable uni_string raw) -> AuthState {
+    let table = match (await schema.table()) {
+        Ok(v) => resolve v,
+        Err(e) => return new AuthState->Err(e.snapshot())
+    };
+    let hash = crypto.sha_256(raw);
+
+    let hashCopy = hash.clone();
+    let keyValue = db_value.Text($hashCopy);
+    let indexName = schema.hash_index().clone();
+    let foundId = match (await table.findByIndex(indexName, keyValue)) {
+        // Keep an owned ID after the temporary index lookup result is released.
+        Ok(v) => resolve v.clone(),
+        Err(_) => {
+            log.debug("Failed to find hash with index");
+            return new AuthState->Unkown();
+        }
+    };
+
+    log.debug(`Found record ID: {foundId.pageId}:{foundId.slotId}`);
+    let row = match (await table.getById(foundId)) {
+        Ok(v) => resolve v,
+        Err(e) => {
+            log.error(`Record ID did not resolve to a row: {e}`);
+            return new AuthState->Err(e.snapshot())
+        }
+    };
+
+    let key = match from_row(row) {
+        Ok(v) => resolve v,
+        Err(e) => return new AuthState->Err(e.snapshot())
+    };
+
+    if key.revoked {
+        return new AuthState->Revoked();
+    };
+
+    const i64 now = nowMillis();
+    if now > key.expires {
+        return new AuthState->Expired();
+    };
+
+    mutable i32 hourCount = key.hourCount;
+    if now - key.hourWindow >= HOUR_MILLIS {
+        hourCount = 0;
+    };
+
+    mutable i32 dayCount = key.dayCount;
+    if now - key.dayWindow >= DAY_MILLIS {
+        dayCount = 0;
+    };
+
+    if (hourCount >= MAX_RUNS_PER_HOUR) | (dayCount >= MAX_RUNS_PER_DAY) {
+        return new AuthState->Limited();
+    };
+
+    log.debug(`Key validated for record ID: {foundId.pageId}:{foundId.slotId}`);
+    return new AuthState->Okay($foundId);
+};
+
+// Record one admitted run against the key: lastUsed plus the hour/day
+// counters, rolling each window over when it has elapsed.
+export async fn recordUse(immutable RecordId id) -> bool! {
+    log.debug(`Loading API key table for usage: {id.pageId}:{id.slotId}`);
+    let table = (await schema.table())!;
+    log.debug(`Reading API key for usage: {id.pageId}:{id.slotId}`);
+    let row = (await table.getById(id))!;
+    log.debug("Preparing API key usage update");
+    let key = from_row(row)!;
+    const i64 now = nowMillis();
+
+    if now - key.hourWindow >= HOUR_MILLIS {
+        key.hourWindow = now;
+        key.hourCount = 0;
+    };
+    key.hourCount = key.hourCount + 1;
+
+    if now - key.dayWindow >= DAY_MILLIS {
+        key.dayWindow = now;
+        key.dayCount = 0;
+    };
+    key.dayCount = key.dayCount + 1;
+
+    key.lastUsed = now;
+
+    log.debug(`Updating API key usage: {id.pageId}:{id.slotId}`);
+    let updated = to_row(key);
+    let result = await table.update(id, updated);
+    log.debug("API key usage update finished");
+    return $result;
+};
