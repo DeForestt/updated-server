@@ -92,8 +92,7 @@ export fn runSandbox(HTTPMessage req) -> HTTPResponse {
     // Errors surface in the Error renderer's default form exactly as
     // render() produces it -- the endpoint never extracts a bare
     // message or rewrites one.
-    const let bodyText = new string(req.body.cstr());
-    let parsed = match parser.parse(bodyText) {
+    let parsed = match parser.parse(req.body) {
         Ok(val) => val,
         Err(e) => {
             log.warning(`Got bad json: \n{e}\n`);
