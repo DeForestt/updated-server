@@ -63,7 +63,7 @@ class AflatServer signs Server {
 	fn addContentLength() : Middleware {
     	unordered_map::<adr, adr> val = {
    			"after": fn (Server __s, HTTPMessage __req, HTTPResponse &&r) {
-   				const string body = r.getBody();
+   				const uni_string body = r.getBody();
           uni_string lval = `{body.len()}`;
    	 			r.addHeader("Content-Length",  lval.as_buf().release());
 				return r;
@@ -154,7 +154,7 @@ class AflatServer signs Server {
 		return res.accept(keys.createKey(bodyText));
   };
 
-	fn tutorialStep(HTTPMessage msg, ? string stepId) : GET("/tutorial/steps/:*", [logger.DEBUG()]) {
+	fn tutorialStep(HTTPMessage msg, ? uni_string stepId) : GET("/tutorial/steps/:*", [logger.DEBUG()]) {
 		if stepId.isNone() {
 			const string body = new string("Step not found");
 			let resp = new HTTPResponse(body.cstr(), "404", "Not Found");
@@ -163,7 +163,7 @@ class AflatServer signs Server {
 		};
 		mutable string step = ``;
 		match stepId {
-			Some(s) => { step = s; },
+			Some(s) => { step = new string(s.cstr()); },
 			None => {}
 		};
 		const option::<string> maybePath = my.stepPath(step);
