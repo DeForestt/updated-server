@@ -97,7 +97,8 @@ async fn authBefore(const Server server, const HTTPMessage message, const vector
 	match (await db.validateKey(raw)) {
 		Okay(id) => {
 			log.debug(`Recording usage for record ID: {id.pageId}:{id.slotId}`);
-			match await db.recordUse(id.clone()) {
+			const let idForRecord = id.clone();
+			match await db.recordUse(idForRecord) {
 				Ok(_) => {
 					log.debug("API key usage recorded");
 					stamp(message, "auth.ok", "true");
