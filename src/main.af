@@ -10,7 +10,7 @@ import result from "Utils/result";
 import {accept, reject, resultWrapper} from "Utils/result" under res;
 import GET, POST, PUT, DELETE from "HTTP/Endpoints";
 import {info, debug, warning} from "./flat_log" under log;
-import {hooks, DYNAMIC, DEBUG} from "./flat_log/Middleware" under logger;
+import {hooks, DYNAMIC} from "./flat_log/Middleware" under logger;
 import unordered_map from "Collections/unordered_map";
 import option from "Utils/option";
 import {Some, None, optionWrapper} from "Utils/option" under opt;
@@ -72,7 +72,7 @@ class AflatServer signs Server {
     	return val;
     };
 
-	fn assetScript() : GET("/index.js", [logger.DEBUG()]) {
+	fn assetScript() : GET("/index.js", [logger.DYNAMIC()]) {
 		IndexJS script = new IndexJS();
 		let rendered = script.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
@@ -80,7 +80,7 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn assetStyles() : GET("/styles.css", [logger.DEBUG()]) {
+	fn assetStyles() : GET("/styles.css", [logger.DYNAMIC()]) {
 		Styles styles = new Styles();
 		let rendered = styles.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
@@ -88,7 +88,7 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn sandboxScript() : GET("/sandbox.js", [logger.DEBUG()]) {
+	fn sandboxScript() : GET("/sandbox.js", [logger.DYNAMIC()]) {
 		SandboxJS script = new SandboxJS();
 		let rendered = script.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
@@ -96,7 +96,7 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn sandboxPage() : GET("/sandbox", [logger.DEBUG()]) {
+	fn sandboxPage() : GET("/sandbox", [logger.DYNAMIC()]) {
 		SandboxPage page = new SandboxPage();
 		page.imageTag = sandbox.sandboxImageName();
 		let rendered = page.render();
@@ -105,7 +105,7 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn keysScript() : GET("/keys.js", [logger.DEBUG()]) {
+	fn keysScript() : GET("/keys.js", [logger.DYNAMIC()]) {
 		KeysJS script = new KeysJS();
 		let rendered = script.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
@@ -113,7 +113,7 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn keysPage() : GET("/keys", [logger.DEBUG()]) {
+	fn keysPage() : GET("/keys", [logger.DYNAMIC()]) {
 		KeysPage page = new KeysPage();
 		let rendered = page.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
@@ -154,7 +154,7 @@ class AflatServer signs Server {
 		return res.accept(keys.createKey(bodyText));
   };
 
-	fn tutorialStep(HTTPMessage msg, ? uni_string stepId) : GET("/tutorial/steps/:*", [logger.DEBUG()]) {
+	fn tutorialStep(HTTPMessage msg, ? uni_string stepId) : GET("/tutorial/steps/:*", [logger.DYNAMIC()]) {
 		if stepId.isNone() {
 			const string body = new string("Step not found");
 			let resp = new HTTPResponse(body.cstr(), "404", "Not Found");
@@ -184,7 +184,7 @@ class AflatServer signs Server {
 		};
 	};
 
-	fn tutorial() : GET("/tutorial", [logger.DEBUG()]) {
+	fn tutorial() : GET("/tutorial", [logger.DYNAMIC()]) {
 		Tutorial page = new Tutorial();
 		let rendered = page.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
@@ -192,7 +192,7 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn examples() : GET("/examples", [logger.DEBUG()]) {
+	fn examples() : GET("/examples", [logger.DYNAMIC()]) {
 		Examples page = new Examples();
 		let rendered = page.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
@@ -200,7 +200,7 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn index() : GET("/", [logger.DEBUG()]) {
+	fn index() : GET("/", [logger.DYNAMIC()]) {
 		IndexPage home = new IndexPage();
 		let rendered = home.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
