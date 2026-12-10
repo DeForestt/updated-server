@@ -22,7 +22,7 @@ import {debug, error} from "../flat_log" under log;
 // hooks (registered as logRequest in main.af) log endpoints that carry
 // one of flat_log's own tags (INFO/DEBUG/WARNING/ERROR/DYNAMIC).
 // This middleware never short-circuits a
-// request: beforeMeta validates and stamps the verdict into the
+// request: beforeMetaAsync validates and stamps the verdict into the
 // request's own metadata map, and the handler checks the stamp. The
 // stamp keys are:
 //   auth.status     HTTP status code for a rejected request ("401", ...)
@@ -81,23 +81,23 @@ export fn errorResponse(HTTPMessage message) -> option::<HTTPResponse> {
 	return opt.None::<HTTPResponse>();
 };
 
-fn authBefore(const Server server, const HTTPMessage message, const vector::<uni_string> metadata) -> loan HTTPMessage {
+async fn authBefore(const Server server, const HTTPMessage message, const vector::<uni_string> metadata) -> void {
 	if !hasTag(metadata, "AUTH") {
-		return message;
+		return;
 	};
 
 	let raw = match message.getHeader("x-api-key") {
 		Some(v) => resolve v,
 		None => {
       stampError(message, "401", "Unauthorized", "missing api key");
-		  return message;
+		  return;
     }
 	};
 
-	match (run db.validateKey(raw)) {
+	match (await db.validateKey(raw)) {
 		Okay(id) => {
 			log.debug(`Recording usage for record ID: {id.pageId}:{id.slotId}`);
-			match run db.recordUse(id.clone()) {
+			match await db.recordUse(id.clone()) {
 				Ok(_) => {
 					log.debug("API key usage recorded");
 					stamp(message, "auth.ok", "true");
@@ -117,11 +117,11 @@ fn authBefore(const Server server, const HTTPMessage message, const vector::<uni
 		Limited => { stampError(message, "429", "Too Many Requests", "api key rate limit exceeded"); },
 		Err(_) => { stampError(message, "500", "Internal Server Error", "api key validation failed"); }
 	};
-	return message;
+	return;
 };
 
 export fn hooks() -> unordered_map::<adr, adr> {
 	const let map = new unordered_map::<adr, adr>();
-	map.set("beforeMeta", authBefore);
+	map.set("beforeMetaAsync", authBefore);
 	return map;
 };

@@ -8,7 +8,8 @@ import Middleware from "HTTP/Middleware";
 import HTTPMessage, HTTPResponse, NotImplementedError, NotFoundError from "HTTP";
 import result from "Utils/result";
 import {accept, reject, resultWrapper} from "Utils/result" under res;
-import GET, POST, PUT, DELETE from "HTTP/Endpoints";
+import GET, POST, PUT, DELETE from "HTTP/AsyncEndpoints";
+import {async_thread} from "concurrency" under task;
 import {info, debug, warning} from "./flat_log" under log;
 import {hooks, DYNAMIC} from "./flat_log/Middleware" under logger;
 import unordered_map from "Collections/unordered_map";
@@ -50,6 +51,12 @@ class TutorialStep signs Content {
 	};
 };
 
+// Plain-function adapter so the blocking sandbox run can be handed
+// to async_thread as a function pointer.
+fn runSandboxBlocking(HTTPMessage req) -> HTTPResponse {
+	return sandboxRoute.runSandbox(req);
+};
+
 class AflatServer signs Server {
 
 	fn logRequest() -> unordered_map::<adr, adr> : Middleware {
@@ -72,7 +79,7 @@ class AflatServer signs Server {
     	return val;
     };
 
-	fn assetScript() : GET("/index.js", [logger.DYNAMIC()]) {
+	async fn assetScript() : GET("/index.js", [logger.DYNAMIC()]) {
 		IndexJS script = new IndexJS();
 		let rendered = script.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
@@ -80,7 +87,7 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn assetStyles() : GET("/styles.css", [logger.DYNAMIC()]) {
+	async fn assetStyles() : GET("/styles.css", [logger.DYNAMIC()]) {
 		Styles styles = new Styles();
 		let rendered = styles.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
@@ -88,7 +95,7 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn sandboxScript() : GET("/sandbox.js", [logger.DYNAMIC()]) {
+	async fn sandboxScript() : GET("/sandbox.js", [logger.DYNAMIC()]) {
 		SandboxJS script = new SandboxJS();
 		let rendered = script.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
@@ -96,7 +103,7 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn sandboxPage() : GET("/sandbox", [logger.DYNAMIC()]) {
+	async fn sandboxPage() : GET("/sandbox", [logger.DYNAMIC()]) {
 		SandboxPage page = new SandboxPage();
 		page.imageTag = sandbox.sandboxImageName();
 		let rendered = page.render();
@@ -105,7 +112,7 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn keysScript() : GET("/keys.js", [logger.DYNAMIC()]) {
+	async fn keysScript() : GET("/keys.js", [logger.DYNAMIC()]) {
 		KeysJS script = new KeysJS();
 		let rendered = script.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
@@ -113,7 +120,7 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn keysPage() : GET("/keys", [logger.DYNAMIC()]) {
+	async fn keysPage() : GET("/keys", [logger.DYNAMIC()]) {
 		KeysPage page = new KeysPage();
 		let rendered = page.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
@@ -121,7 +128,7 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn sandboxReady() : GET("/sandbox/ready") {
+	async fn sandboxReady() : GET("/sandbox/ready") {
 		const string status = sandbox.sandboxImageStatus();
 		const bool ready = sandbox.isSandboxImageReportedReady();
 		const string image = sandbox.sandboxImageName();
@@ -141,20 +148,24 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn runSandbox(HTTPMessage req) -> HTTPResponse! : POST("/sandbox/run", [`AUTH`, logger.DYNAMIC()]) {
+	async fn runSandbox(HTTPMessage req) -> HTTPResponse! : POST("/sandbox/run", [`AUTH`, logger.DYNAMIC()]) {
 		// The handler itself lives in Server/Sandbox as a plain
-		// function of the request; this is only the route wiring.
-		return res.accept(sandboxRoute.runSandbox(req));
+		// function of the request; this is only the route wiring. The
+		// run blocks on docker, so it executes on the thread pool and
+		// the scheduler only suspends awaiting it.
+		const HTTPResponse resp = await task.async_thread::<HTTPResponse>(runSandboxBlocking, req);
+		return res.accept($resp);
 	};
 
-  fn create_api_key(HTTPMessage msg) -> HTTPResponse! : POST("/api/keys", [logger.DYNAMIC()]) {
+  async fn create_api_key(HTTPMessage msg) -> HTTPResponse! : POST("/api/keys", [logger.DYNAMIC()]) {
 		// The handler itself lives in Server/Keys as a plain function
 		// of the request body; this is only the route wiring.
 		const let bodyText = new uni_string(msg.body.cstr());
-		return res.accept(keys.createKey(bodyText));
+		const HTTPResponse resp = await keys.createKey(bodyText);
+		return res.accept($resp);
   };
 
-	fn tutorialStep(HTTPMessage msg, ? uni_string stepId) : GET("/tutorial/steps/:*", [logger.DYNAMIC()]) {
+	async fn tutorialStep(HTTPMessage msg, ? uni_string stepId) : GET("/tutorial/steps/:*", [logger.DYNAMIC()]) {
 		if stepId.isNone() {
 			const string body = new string("Step not found");
 			let resp = new HTTPResponse(body.cstr(), "404", "Not Found");
@@ -184,7 +195,7 @@ class AflatServer signs Server {
 		};
 	};
 
-	fn tutorial() : GET("/tutorial", [logger.DYNAMIC()]) {
+	async fn tutorial() : GET("/tutorial", [logger.DYNAMIC()]) {
 		Tutorial page = new Tutorial();
 		let rendered = page.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
@@ -192,7 +203,7 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn examples() : GET("/examples", [logger.DYNAMIC()]) {
+	async fn examples() : GET("/examples", [logger.DYNAMIC()]) {
 		Examples page = new Examples();
 		let rendered = page.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
@@ -200,7 +211,7 @@ class AflatServer signs Server {
 		return res.accept($resp);
 	};
 
-	fn index() : GET("/", [logger.DYNAMIC()]) {
+	async fn index() : GET("/", [logger.DYNAMIC()]) {
 		IndexPage home = new IndexPage();
 		let rendered = home.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
@@ -235,9 +246,9 @@ class AflatServer signs Server {
 };
 
 
-fn main() {
-	let server = AflatServer();
+async fn main() -> int {
+	let server = new AflatServer();
 	sandbox.startSandboxImagePreparation();
-	server.listen();
+	await server.listenAsync();
 	return 0;
 };
