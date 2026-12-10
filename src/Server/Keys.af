@@ -66,7 +66,7 @@ class CreateKeyRequest signs JsonSerializable {
     };
 };
 
-export fn createKey(uni_string body) -> HTTPResponse {
+export async fn createKey(uni_string body) -> HTTPResponse {
     // Errors surface in the Error renderer's default form
     // ("{type}: {message}") exactly as render() produces it -- the
     // endpoint never extracts a bare message or rewrites one.
@@ -87,7 +87,7 @@ export fn createKey(uni_string body) -> HTTPResponse {
     };
 
     const let labelArg = new uni_string(req.label);
-    let raw = match (run db.issueKey(labelArg)) {
+    let raw = match (await db.issueKey(labelArg)) {
         Ok(&&k) => resolve $k,
         Err(_) => return new ErrorResponse("Failed to provision key").toResponse("500", "Internal Server Error")
     };
