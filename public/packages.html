@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="AFlat packages: the registry, installing and publishing packages, aflat.cfg, and the version rules." />
+    <script>
+      (function () {
+        var saved = null;
+        try { saved = localStorage.getItem("aflat-theme"); } catch (e) {}
+        var theme = saved || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+      })();
+    </script>
+    <title>AFlat Packages</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="page tutorial">
+      <nav class="top-nav">
+        <a class="nav-brand" href="/"><span class="brand-note">A♭</span>AFlat</a>
+        <div class="nav-links">
+          <a class="nav-link" href="/">Home</a>
+          <a class="nav-link" href="/tutorial">Tutorial</a>
+          <a class="nav-link" href="/examples">Examples</a>
+          <a class="nav-link active" href="/packages">Packages</a>
+          <a class="nav-link" href="/sandbox">Sandbox</a>
+          <a class="nav-link" href="/keys">API Keys</a>
+          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark mode">☾</button>
+        </div>
+      </nav>
+      <header class="hero">
+        <div class="hero-content">
+          <p class="eyebrow">AFlat programming language</p>
+          <h1>Packages</h1>
+          <p class="lead">
+            AFlat code is shared as packages: named, versioned pointers to git
+            repositories, resolved by the compiler against a public registry.
+          </p>
+          <p class="powered">
+            This site is itself built on registry packages — flat_log, dotenv, and
+            aflat_db are vendored into the server that is serving this page.
+          </p>
+        </div>
+      </header>
+
+      <section class="tutorial-section">
+        <h2>The registry is an index, not a warehouse</h2>
+        <p>
+          The registry at
+          <a href="https://aflat-registry.fly.dev">aflat-registry.fly.dev</a>
+          stores no package code. It maps a package name to a git repository, and
+          each published version to a commit in that repository. When you install
+          a package, the compiler clones the repository and checks out the pinned
+          commit — git is the snapshot store, and the registry is the index over it.
+        </p>
+        <p>
+          The registry's own documentation lives at
+          <a href="https://aflat-registry.fly.dev/docs">aflat-registry.fly.dev/docs</a>,
+          and <code>GET /api/packages</code> on the registry returns the whole
+          catalog as JSON.
+        </p>
+      </section>
+
+      <section class="tutorial-section">
+        <h2>Installing a package</h2>
+        <p>
+          Declare the dependency in your project's <code>aflat.cfg</code> and build:
+        </p>
+        <pre><code>[dependencies]
+aflat_db = {package = &quot;aflat_db&quot;, version = &quot;^0.1.0&quot;}</code></pre>
+        <p>
+          Or let the CLI do it. <code>aflat install &lt;name&gt;</code> resolves a
+          release that is compatible with your compiler, clones the pinned commit,
+          vendors the package's sources into your project under
+          <code>src/&lt;name&gt;/</code>, and records the requirement in
+          <code>aflat.cfg</code> for you.
+        </p>
+        <p>
+          Two variations worth knowing:
+        </p>
+        <pre><code>aflat install --src &lt;name&gt;</code></pre>
+        <p>
+          copies the package's source tree into your directory as a new project
+          instead of depending on it — the starting point for forking or studying
+          a package. And when a package is a program rather than a library,
+          <code>aflat install</code> builds it and puts the executable in
+          <code>~/.aflat/bin</code>. A package counts as a program when it has an
+          entry point (<code>src/main.af</code>) or declares
+          <code>kind = &quot;bin&quot;</code> — see the config reference below.
+        </p>
+      </section>
+
+      <section class="tutorial-section">
+        <h2>The aflat.cfg reference</h2>
+        <p>
+          Every project and every package is described by its <code>aflat.cfg</code>:
+        </p>
+        <pre><code>[package]
+name = &quot;my_package&quot;
+version = &quot;0.1.0&quot;
+aflat-version = &quot;^0.10.0&quot;
+kind = &quot;lib&quot;
+
+[dependencies]
+aflat_db = {package = &quot;aflat_db&quot;, version = &quot;^0.1.0&quot;}
+flat_log = {package = &quot;flat_log&quot;, version = &quot;^0.1.1&quot;}</code></pre>
+        <p>
+          In <code>[package]</code>: <code>name</code> and <code>version</code>
+          identify the package; <code>aflat-version</code> is the compiler version
+          requirement this package's releases declare — a release is only offered
+          to compilers it accepts. <code>kind</code> is <code>&quot;bin&quot;</code>
+          or <code>&quot;lib&quot;</code> and says what an install produces; when
+          it is present it wins over the entry-point heuristic, so a library that
+          happens to carry a <code>main.af</code> can declare
+          <code>kind = &quot;lib&quot;</code> and still install as a library. Any
+          other value is an error.
+        </p>
+        <p>
+          <code>[dependencies]</code> maps a local module name to a registry
+          package and a version requirement, in the form shown above. Plain path
+          entries (for example <code>UI/Packages = &quot;./src/UI/Packages/mod.af&quot;</code>)
+          are local modules, not registry packages.
+        </p>
+      </section>
+
+      <section class="tutorial-section">
+        <h2>Version requirements</h2>
+        <p>
+          A requirement string decides which published versions may satisfy a
+          dependency:
+        </p>
+        <pre><code>^0.1.0   compatible releases: same major, and for 0.x, same minor
+~0.1.0   same major and minor, patch may advance
+0.1.0    exactly this version
+*        any published version</code></pre>
+        <p>
+          Read the <code>^</code> rule carefully, because it bites: while a
+          package is in 0.x, <code>^</code> locks the minor as well as the major.
+          <code>^0.9.0</code> accepts 0.9.x releases only — it will <em>not</em>
+          accept 0.10.0. When the compiler moved to 0.10.0, every
+          <code>^0.9.0</code> package in the registry stopped resolving until it
+          was republished against the new version. That is the rule working as
+          designed: a 0.x minor is allowed to break things, so a caret
+          requirement refuses to cross it silently.
+        </p>
+        <p>
+          A release also has to accept <em>your</em> compiler. Each published
+          version declares the compiler versions it works with (its
+          <code>aflatVersion</code>), and the resolver only selects a release that
+          satisfies both your requirement and the running compiler's version. If
+          a build fails with <code>No compatible published version found</code>,
+          that is what it means: no release satisfied both conditions. The error
+          does not name the package — check each dependency's requirement against
+          your compiler version.
+        </p>
+        <pre><code>aflat versions &lt;package&gt;</code></pre>
+        <p>
+          lists a package's published versions with the package's details, and
+          marks each version compatible or incompatible with your compiler — the
+          fastest way to see which side of the line a release falls on before you
+          depend on it.
+        </p>
+      </section>
+
+      <section class="tutorial-section">
+        <h2>Publishing a package</h2>
+        <p>
+          Publishing is three calls against the registry API. First, get an API
+          key:
+        </p>
+        <pre><code>POST /api/keys        { &quot;userId&quot;: &quot;your-name&quot; }</code></pre>
+        <p>
+          One key per user; the key is shown once and stored hashed, so save it
+          when it is issued. Registry keys are a separate key type from the
+          sandbox API keys issued on this site — neither works in place of the
+          other. Then register the package, and publish a version, sending the
+          key in the <code>x-api-key</code> header:
+        </p>
+        <pre><code>POST /api/packages
+{ &quot;name&quot;: &quot;my_package&quot;,
+  &quot;repositoryUrl&quot;: &quot;https://github.com/you/my_package.git&quot;,
+  &quot;description&quot;: &quot;What it does, in one line.&quot; }
+
+POST /api/packages/my_package/versions
+{ &quot;version&quot;: &quot;0.1.0&quot;, &quot;aflatVersion&quot;: &quot;^0.10.0&quot;, &quot;commit&quot;: &quot;&lt;full commit hash&gt;&quot; }</code></pre>
+        <p>
+          The commit is the release: it must name a commit in the registered
+          repository, and installers will check out exactly that tree. The
+          package's own <code>aflat.cfg</code> at that commit declares its name,
+          version, and compiler requirement, so keep them in step with what you
+          publish.
+        </p>
+      </section>
+
+      <section class="tutorial-section">
+        <h2>The catalog</h2>
+        <p>
+          Six packages are published today. This list mirrors the registry;
+          <code>GET /api/packages</code> is the live source.
+        </p>
+        <div class="examples-grid">
+          <article class="example-card">
+            <h3>aflat_db</h3>
+            <p>An embeddable database library for AFlat: tables, typed rows and schemas, persistent storage, indexes, and async file I/O.</p>
+            <p><a href="https://github.com/DeForestt/aflat_db">github.com/DeForestt/aflat_db</a></p>
+          </article>
+          <article class="example-card">
+            <h3>flat_log</h3>
+            <p>Logging middleware for AFlat HTTP servers: leveled, tagged log lines with a per-request ID carried through each request.</p>
+            <p><a href="https://github.com/DeForestt/flat_log">github.com/DeForestt/flat_log</a></p>
+          </article>
+          <article class="example-card">
+            <h3>dotenv</h3>
+            <p>Look up environment variables with fallback values from a .env file.</p>
+            <p><a href="https://github.com/DeForestt/dotenv">github.com/DeForestt/dotenv</a></p>
+          </article>
+          <article class="example-card">
+            <h3>json_endpoints</h3>
+            <p>Sync and async HTTP endpoint decorators that deserialize JSON request bodies into typed entities.</p>
+            <p><a href="https://github.com/DeForestt/json_endpoints">github.com/DeForestt/json_endpoints</a></p>
+          </article>
+          <article class="example-card">
+            <h3>af_cache</h3>
+            <p>Response caching middleware for AFlat servers: per-route TTLs with stampede-safe, single-flight regeneration.</p>
+            <p><a href="https://github.com/DeForestt/af_cache">github.com/DeForestt/af_cache</a></p>
+          </article>
+          <article class="example-card">
+            <h3>af_throttle</h3>
+            <p>Rate-limiting middleware for AFlat servers: an exact sliding window per key.</p>
+            <p><a href="https://github.com/DeForestt/af_throttle">github.com/DeForestt/af_throttle</a></p>
+          </article>
+        </div>
+      </section>
+
+      <footer>
+        AFlat · Packages — served by the same AFlat program as the sandbox
+      </footer>
+    </div>
+    <script defer src="/index.js"></script>
+  </body>
+</html>

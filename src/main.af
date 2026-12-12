@@ -25,6 +25,7 @@ import Styles from "./UI/Assets/Styles";
 import SandboxPage from "./UI/Sandbox";
 import SandboxJS from "./UI/Assets/SandboxJS";
 import KeysPage from "./UI/Keys";
+import PackagesPage from "./UI/Packages";
 import KeysJS from "./UI/Assets/KeysJS";
 import {runAflat, isSandboxImageReady, isSandboxImageReportedReady, sandboxImageName, sandboxImageStatus, startSandboxImagePreparation} from "./sandbox" under sandbox;
 import Box from "Memory";
@@ -197,6 +198,14 @@ class AflatServer signs Server {
 
 	async fn tutorial() : GET("/tutorial", [logger.DYNAMIC()]) {
 		Tutorial page = new Tutorial();
+		let rendered = page.render();
+		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
+		resp.addHeader("Content-Type", "text/html");
+		return res.accept($resp);
+	};
+
+	async fn packages() : GET("/packages", [logger.DYNAMIC()]) {
+		PackagesPage page = new PackagesPage();
 		let rendered = page.render();
 		let resp = new HTTPResponse(rendered.cstr(), "200", "OK");
 		resp.addHeader("Content-Type", "text/html");
